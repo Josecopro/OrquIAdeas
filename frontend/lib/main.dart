@@ -10,7 +10,7 @@ void main() {
 }
 
 class OrquIAdeasApp extends StatelessWidget {
-  const OrquIAdeasApp({Key? key}) : super(key: key);
+  const OrquIAdeasApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +35,7 @@ class OrquIAdeasApp extends StatelessWidget {
 /// Decide que pantalla va primero: tutorial o chat. La cuenta ya existe:
 /// es el dispositivo.
 class HomeShell extends StatefulWidget {
-  const HomeShell({Key? key}) : super(key: key);
+  const HomeShell({super.key});
 
   @override
   State<HomeShell> createState() => _HomeShellState();

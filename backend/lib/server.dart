@@ -1,6 +1,5 @@
 import 'dart:io';
 
-
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_cors_headers/shelf_cors_headers.dart';
@@ -18,7 +17,7 @@ Future<void> main() async {
   final db = SupabaseRepository();
   final chatHandler = ChatHandler(db: db);
 
-    final handler = const Pipeline()
+  final handler = const Pipeline()
       .addMiddleware(logRequests())
       .addMiddleware(corsHeaders())
       .addHandler(buildRouter(chatHandler, db).call);

@@ -1,42 +1,55 @@
-import 'dart:convert';
-
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../data/supabase_repository.dart';
+import '../env.dart';
 import 'handlers/chat_handler.dart';
+import 'json.dart';
 
 Router buildRouter(ChatHandler chatHandler, SupabaseRepository db) {
   final router = Router();
 
   router.get('/health', (Request request) {
-    return _json(200, <String, dynamic>{'status': 'ok'});
+    // Un deploy sin claves arranca igual: esto dice si de verdad sirve.
+    return jsonResponse(200, <String, dynamic>{
+      'status': 'ok',
+      'llm': env('DEEPSEEK_API_KEY').isNotEmpty,
+      'db': db.isConfigured,
+    });
   });
 
   router.post('/chat', chatHandler.handle);
 
-  router.get('/history', (Request request) async {
-    try {
-      final deviceId = normalizeDeviceId(
-        request.url.queryParameters['device_id'] ?? '',
-      );
-      return _json(200, <String, dynamic>{
-        'messages': await db.history(deviceId),
-      });
-    } on FormatException catch (error) {
-      return _json(400, <String, dynamic>{'error': error.message});
-    } catch (error) {
-      return _json(500, <String, dynamic>{'error': error.toString()});
-    }
+  // Los chats recientes del dispositivo, para la lista lateral de la app.
+  router.get('/conversations', (Request request) {
+    return _guard(() async => <String, dynamic>{
+          'conversations': await db.conversations(_deviceId(request)),
+        });
+  });
+
+  router.get('/conversations/<id>/messages', (Request request, String id) {
+    return _guard(() async => <String, dynamic>{
+          'messages': await db.messages(
+            normalizeConversationId(id),
+            _deviceId(request),
+          ),
+        });
   });
 
   return router;
 }
 
-Response _json(int status, Map<String, dynamic> body) {
-  return Response(
-    status,
-    body: jsonEncode(body),
-    headers: const <String, String>{'Content-Type': 'application/json'},
-  );
+String _deviceId(Request request) {
+  return normalizeDeviceId(request.url.queryParameters['device_id'] ?? '');
+}
+
+/// Los endpoints de lectura fallan igual: id malo -> 400, lo demas -> 500.
+Future<Response> _guard(Future<Map<String, dynamic>> Function() body) async {
+  try {
+    return jsonResponse(200, await body());
+  } on FormatException catch (error) {
+    return jsonResponse(400, <String, dynamic>{'error': error.message});
+  } catch (error) {
+    return jsonResponse(500, <String, dynamic>{'error': error.toString()});
+  }
 }

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/onboarding_prefs.dart';
 
 class OnboardingPage extends StatefulWidget {
-  const OnboardingPage({Key? key, required this.onDone}) : super(key: key);
+  const OnboardingPage({super.key, required this.onDone});
 
   final VoidCallback onDone;
 

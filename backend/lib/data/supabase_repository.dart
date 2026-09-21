@@ -12,7 +12,7 @@ class SupabaseRepository {
 
   String get _url => env('SUPABASE_URL');
 
-  // La service_role key evita depender de las policies; si no esta, usa la publishable.
+  // La service_role key ignora RLS; si no esta, cae a la publishable.
   String get _key => env(
         'SUPABASE_SERVICE_ROLE_KEY',
         env('SUPABASE_PUBLISHABLE_KEY'),
@@ -31,12 +31,64 @@ class SupabaseRepository {
     await _send(
       'POST',
       '/rest/v1/devices?on_conflict=device_id',
-      headers: <String, String>{'Prefer': 'resolution=ignore-duplicates'},
+      headers: const <String, String>{'Prefer': 'resolution=ignore-duplicates'},
       body: <String, dynamic>{'device_id': deviceId},
     );
   }
 
+  /// Abre un chat nuevo y devuelve su id.
+  Future<String> createConversation({
+    required String deviceId,
+    required String title,
+  }) async {
+    final response = await _send(
+      'POST',
+      '/rest/v1/conversations',
+      headers: const <String, String>{'Prefer': 'return=representation'},
+      body: <String, dynamic>{'device_id': deviceId, 'title': title},
+    );
+
+    final rows = _rows(response);
+    if (rows.isEmpty) {
+      throw Exception('Supabase no devolvio la conversacion creada.');
+    }
+    return rows.first['id'].toString();
+  }
+
+  /// Los chats recientes del dispositivo, del mas nuevo al mas viejo.
+  Future<List<Map<String, dynamic>>> conversations(
+    String deviceId, {
+    int limit = 30,
+  }) async {
+    final response = await _send(
+      'GET',
+      '/rest/v1/conversations?device_id=eq.${Uri.encodeComponent(deviceId)}'
+          '&select=id,title,updated_at&order=updated_at.desc&limit=$limit',
+    );
+    return _rows(response);
+  }
+
+  /// Mensajes de un chat, en orden cronologico. Filtra tambien por device_id:
+  /// un id de conversacion ajeno no devuelve nada.
+  Future<List<Map<String, dynamic>>> messages(
+    String conversationId,
+    String deviceId, {
+    int limit = 100,
+  }) async {
+    final response = await _send(
+      'GET',
+      '/rest/v1/messages'
+          '?conversation_id=eq.${Uri.encodeComponent(conversationId)}'
+          '&device_id=eq.${Uri.encodeComponent(deviceId)}'
+          '&select=role,content,created_at&order=created_at.desc&limit=$limit',
+    );
+    // Se piden los ultimos (desc) y se voltean: con asc+limit saldrian los
+    // primeros, que no es lo que se quiere ver al abrir un chat largo.
+    return _rows(response).reversed.toList(growable: false);
+  }
+
   Future<void> saveMessage({
+    required String conversationId,
     required String deviceId,
     required String role,
     required String content,
@@ -45,6 +97,7 @@ class SupabaseRepository {
       'POST',
       '/rest/v1/messages',
       body: <String, dynamic>{
+        'conversation_id': conversationId,
         'device_id': deviceId,
         'role': role,
         'content': content,
@@ -52,19 +105,20 @@ class SupabaseRepository {
     );
   }
 
-  /// Ultimos mensajes del dispositivo, en orden cronologico.
-  Future<List<Map<String, dynamic>>> history(
-    String deviceId, {
-    int limit = 50,
-  }) async {
-    final response = await _send(
-      'GET',
-      '/rest/v1/messages?device_id=eq.${Uri.encodeComponent(deviceId)}'
-          '&select=role,content,created_at&order=created_at.desc&limit=$limit',
+  /// Sube el chat al principio de la lista de recientes.
+  Future<void> touchConversation(String conversationId) async {
+    await _send(
+      'PATCH',
+      '/rest/v1/conversations?id=eq.${Uri.encodeComponent(conversationId)}',
+      body: <String, dynamic>{
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
     );
+  }
 
+  List<Map<String, dynamic>> _rows(http.Response response) {
     final rows = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
-    return rows.reversed.cast<Map<String, dynamic>>().toList(growable: false);
+    return rows.cast<Map<String, dynamic>>().toList(growable: false);
   }
 
   Future<http.Response> _send(
@@ -99,6 +153,20 @@ String normalizeDeviceId(String raw) {
   final value = raw.trim();
   if (!_deviceIdPattern.hasMatch(value)) {
     throw FormatException('Id de dispositivo invalido: $raw');
+  }
+  return value;
+}
+
+/// El id de conversacion lo genera Postgres: uuid.
+final RegExp _uuidPattern = RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}'
+  r'-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
+
+String normalizeConversationId(String raw) {
+  final value = raw.trim();
+  if (!_uuidPattern.hasMatch(value)) {
+    throw FormatException('Id de conversacion invalido: $raw');
   }
   return value;
 }
