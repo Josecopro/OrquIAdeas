@@ -1,5 +1,5 @@
-name: ai_semantic_backend
-description: Backend Dart API for Llama integrations and semantic workflows.
+name: orquiadeas_backend
+description: API Dart de OrquIAdeas con chat DeepSeek e historial en Supabase.
 publish_to: none
 version: 1.0.0
 

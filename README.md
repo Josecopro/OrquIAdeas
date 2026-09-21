@@ -53,7 +53,8 @@ ai-semantic-mobile-app
 
 - Flutter SDK
 - Dart SDK
-- API key de Gemini
+- API key de DeepSeek
+- Proyecto de Supabase con el esquema de `backend/supabase_schema.sql` aplicado
 
 ### Running the Application
 
@@ -86,27 +87,28 @@ flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:8080
 
 ## Conexion a LLM
 
-### Opcion 0: Gemini (API)
-
-1. Configura `.env` en `backend`:
+El backend usa DeepSeek (API compatible con OpenAI). Configura `backend/.env`:
 
 ```
-GEMINI_API_KEY=tu_api_key
-GEMINI_MODEL=gemini-3.1-flash-lite
+DEEPSEEK_API_KEY=tu_api_key
+DEEPSEEK_MODEL=deepseek-chat
+SUPABASE_URL=https://trwqsweenntqishujwei.supabase.co
+SUPABASE_PUBLISHABLE_KEY=tu_publishable_key
 ```
 
-2. Levanta backend usando variables de `.env`:
+## Cuenta por dispositivo
+
+No hay login ni registro: nadie escribe nada. La app genera un id aleatorio la
+primera vez que se abre y lo guarda en el telefono; ese id es la cuenta. El
+backend crea la fila en `devices` con el primer mensaje y guarda la conversacion
+en Supabase. Al volver a abrir la app, el historial se recupera con
+`GET /history?device_id=...`.
+
+Aplica una sola vez el esquema de la base de datos:
 
 ```
-cd backend
-set -a
-source .env
-set +a
-dart run lib/server.dart
+# Supabase > SQL Editor > pega backend/supabase_schema.sql > Run
 ```
-
-3. Abre la app y envia tu pregunta desde el chat. El backend usa Gemini por
-   defecto.
 
 ## Mockup Implementado
 
@@ -117,6 +119,8 @@ dart run lib/server.dart
 ## Features
 
 - Chat conversacional para asistencia tecnica.
-- Integracion directa con Gemini API.
-- Mensajes de debug para validar conexion backend/Gemini.
+- Integracion directa con DeepSeek API.
+- Cuenta por dispositivo, sin login ni registro.
+- Historial de chat persistido en Supabase.
+- Mensajes de debug para validar conexion backend/DeepSeek.
 

@@ -6,7 +6,10 @@ import '../data/chat_repository.dart';
 import '../domain/chat_message.dart';
 
 class ChatPage extends StatefulWidget {
-  const ChatPage({Key? key}) : super(key: key);
+  const ChatPage({Key? key, required this.deviceId}) : super(key: key);
+
+  /// Id del dispositivo: con el se guarda y se recupera el historial.
+  final String deviceId;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -21,12 +24,31 @@ class _ChatPageState extends State<ChatPage> {
     ChatMessage(
       author: Author.assistant,
       text:
-          'Hola, soy CafiWater AI. Te ayudo a transformar cascarilla de cafe en soluciones para purificacion de agua.',
+          'Hola, soy OrquIAdeas. Te ayudo a transformar cascarilla de cafe en soluciones para purificacion de agua.',
       timestamp: DateTime.now(),
     ),
   ];
 
   bool _isSending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final previous = await _repository.history(widget.deviceId);
+      if (!mounted || previous.isEmpty) {
+        return;
+      }
+      setState(() => _messages.insertAll(0, previous));
+      _scrollToBottom();
+    } catch (error) {
+      debugPrint('[chat-ui] History not loaded: $error');
+    }
+  }
 
   @override
   void dispose() {
@@ -57,7 +79,7 @@ class _ChatPageState extends State<ChatPage> {
 
     try {
       debugPrint('[chat-ui] Sending message to backend (/chat)...');
-      final answer = await _repository.askAssistant(query);
+      final answer = await _repository.askAssistant(query, deviceId: widget.deviceId);
       debugPrint('[chat-ui] Backend connection OK, response received.');
       if (!mounted) {
         return;
@@ -73,7 +95,7 @@ class _ChatPageState extends State<ChatPage> {
         );
       });
     } catch (error, stackTrace) {
-      debugPrint('[chat-ui] Backend/Gemini request failed: $error');
+      debugPrint('[chat-ui] Backend/DeepSeek request failed: $error');
       debugPrint('[chat-ui] Stack: $stackTrace');
       if (!mounted) {
         return;
@@ -85,7 +107,7 @@ class _ChatPageState extends State<ChatPage> {
           ChatMessage(
             author: Author.assistant,
             text:
-                'No pude completar la consulta. Detalle: $details\n\nVerifica backend activo, GEMINI_API_KEY y cuota de Gemini.',
+                'No pude completar la consulta. Detalle: $details\n\nVerifica backend activo, DEEPSEEK_API_KEY y cuota de DeepSeek.',
             timestamp: DateTime.now(),
           ),
         );
@@ -121,7 +143,7 @@ class _ChatPageState extends State<ChatPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('CafiWater AI'),
+        title: const Text('OrquIAdeas'),
         backgroundColor: const Color(0xFF2B6F4C),
         foregroundColor: Colors.white,
       ),

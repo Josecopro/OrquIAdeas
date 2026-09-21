@@ -9,6 +9,11 @@ class ApiClient {
   final String baseUrl;
   final http.Client _httpClient;
 
+  Future<Map<String, dynamic>> get(String path) async {
+    final response = await _httpClient.get(Uri.parse('$baseUrl$path'));
+    return _decode(response);
+  }
+
   Future<Map<String, dynamic>> post(
     String path, {
     required Map<String, dynamic> body,
@@ -24,11 +29,15 @@ class ApiClient {
       body: jsonEncode(body),
     );
 
+    return _decode(response);
+  }
+
+  Map<String, dynamic> _decode(http.Response response) {
     if (response.statusCode >= 400) {
       throw Exception('HTTP ${response.statusCode}: ${response.body}');
     }
 
-    final decoded = jsonDecode(response.body);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     if (decoded is! Map<String, dynamic>) {
       throw Exception('Invalid response format');
     }

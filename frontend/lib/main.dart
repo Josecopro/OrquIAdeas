@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 
+import 'core/services/session.dart';
 import 'features/chat/presentation/chat_page.dart';
+import 'features/onboarding/data/onboarding_prefs.dart';
+import 'features/onboarding/presentation/onboarding_page.dart';
 
 void main() {
-  runApp(const CafiWaterApp());
+  runApp(const OrquIAdeasApp());
 }
 
-class CafiWaterApp extends StatelessWidget {
-  const CafiWaterApp({Key? key}) : super(key: key);
+class OrquIAdeasApp extends StatelessWidget {
+  const OrquIAdeasApp({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'CafiWater AI',
+      title: 'OrquIAdeas',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -29,11 +32,51 @@ class CafiWaterApp extends StatelessWidget {
   }
 }
 
-class HomeShell extends StatelessWidget {
+/// Decide que pantalla va primero: tutorial o chat. La cuenta ya existe:
+/// es el dispositivo.
+class HomeShell extends StatefulWidget {
   const HomeShell({Key? key}) : super(key: key);
 
   @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  bool _loading = true;
+  bool _seenOnboarding = false;
+  String _deviceId = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    final seen = await OnboardingPrefs.hasSeenOnboarding();
+    final deviceId = await Session.deviceId();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _seenOnboarding = seen;
+      _deviceId = deviceId;
+      _loading = false;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: ChatPage());
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    if (!_seenOnboarding) {
+      return OnboardingPage(
+        onDone: () => setState(() => _seenOnboarding = true),
+      );
+    }
+
+    return ChatPage(deviceId: _deviceId);
   }
 }

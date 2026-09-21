@@ -1,5 +1,5 @@
-name: ai_semantic_mobile_app
-description: A Flutter mobile application integrating advanced AI capabilities and utilizing vector databases for efficient semantic searches.
+name: orquiadeas
+description: Asistente movil OrquIAdeas para aprovechar la cascarilla de cafe en purificacion de agua.
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -12,6 +12,7 @@ dependencies:
   http: ^1.2.2
 
   flutter_markdown: ^0.6.18
+  shared_preferences: ^2.3.2
 
 dev_dependencies:
   flutter_test:

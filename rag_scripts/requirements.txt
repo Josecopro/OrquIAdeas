@@ -1,5 +1,6 @@
-openai
-pinecone-client
+# Coincide con lo que importa ingest_csv_to_pinecone.py.
 pandas
-tqdm
+pinecone
 python-dotenv
+sentence-transformers
+tqdm

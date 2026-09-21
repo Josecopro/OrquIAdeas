@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 env:
-  GEMINI_MODEL: gemini-3.1-flash-lite
+  DEEPSEEK_MODEL: deepseek-chat
   SMOKE_PORT: 8091
 
 jobs:
@@ -36,41 +36,46 @@ jobs:
         working-directory: backend
         run: dart analyze
 
-      - name: Check Gemini API key and model
+      - name: Check DeepSeek API key and model
         shell: bash
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
-          if [ -z "$GEMINI_API_KEY" ]; then
-            echo "::error::The secret GEMINI_API_KEY is empty or not configured."
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "::error::The secret DEEPSEEK_API_KEY is empty or not configured."
             exit 1
           fi
-          echo "Testing key against model '$GEMINI_MODEL'..."
-          code=$(curl -sS -o /tmp/gemini_check.json -w '%{http_code}' \
-            "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent?key=$GEMINI_API_KEY" \
+          echo "Testing key against model '$DEEPSEEK_MODEL'..."
+          code=$(curl -sS -o /tmp/deepseek_check.json -w '%{http_code}' \
+            "https://api.deepseek.com/chat/completions" \
             -H 'Content-Type: application/json' \
-            -d '{"contents":[{"parts":[{"text":"Say OK"}]}]}')
-          echo "Gemini API responded with HTTP $code"
-          cat /tmp/gemini_check.json
+            -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
+            -d "{\"model\":\"$DEEPSEEK_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"Say OK\"}],\"max_tokens\":8}")
+          echo "DeepSeek API responded with HTTP $code"
+          cat /tmp/deepseek_check.json
           echo ""
           case "$code" in
             200)
-              echo "Gemini API key and model OK."
+              echo "DeepSeek API key and model OK."
               ;;
             400|404)
-              echo "::error::Model '$GEMINI_MODEL' is not valid for this API key. Update GEMINI_MODEL in the workflow env."
+              echo "::error::Model '$DEEPSEEK_MODEL' is not valid for this API key. Update DEEPSEEK_MODEL in the workflow env."
               exit 1
               ;;
             401|403)
-              echo "::error::GEMINI_API_KEY is invalid or lacks permissions. Regenerate the key in AI Studio and update the repository secret."
+              echo "::error::DEEPSEEK_API_KEY is invalid or lacks permissions. Regenerate it and update the repository secret."
+              exit 1
+              ;;
+            402)
+              echo "::error::DeepSeek account has no balance for model '$DEEPSEEK_MODEL'."
               exit 1
               ;;
             429)
-              echo "::error::Quota exceeded for GEMINI_API_KEY on model '$GEMINI_MODEL' (free tier exhausted or billing needed)."
+              echo "::error::Rate limit hit for DEEPSEEK_API_KEY on model '$DEEPSEEK_MODEL'."
               exit 1
               ;;
             *)
-              echo "::error::Unexpected Gemini API response."
+              echo "::error::Unexpected DeepSeek API response."
               exit 1
               ;;
           esac
@@ -79,7 +84,10 @@ jobs:
         working-directory: backend
         env:
           PORT: ${{ env.SMOKE_PORT }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_MODEL: ${{ env.DEEPSEEK_MODEL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           set -e
           dart run lib/server.dart > /tmp/backend.log 2>&1 &

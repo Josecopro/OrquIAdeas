@@ -1,16 +1,14 @@
-# ai_semantic_mobile_app
+# OrquIAdeas — app Flutter
 
-A new Flutter project.
+Frontend movil (mobile first) de OrquIAdeas. La documentacion del proyecto
+completo esta en el [README de la raiz](../README.md).
 
-## Getting Started
+```bash
+flutter pub get
+flutter run                                   # usa el backend de produccion
+flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:8080   # backend local
+flutter analyze && flutter test
+```
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+`BACKEND_BASE_URL` por defecto apunta a `https://orquiadeas.onrender.com`
+(ver `lib/core/config/app_config.dart`).
