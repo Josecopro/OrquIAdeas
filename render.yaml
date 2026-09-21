@@ -1,0 +1,28 @@
+# Blueprint del backend.
+#
+# Ojo: el servicio orquiadeas se creo a mano en el dashboard de Render, asi que
+# este archivo NO lo controla todavia; manda la configuracion del dashboard.
+# Sirve como documentacion ejecutable, y si algun dia se conecta como Blueprint
+# (Render > New > Blueprint) reproduce el servicio tal cual.
+#
+# El auto-deploy ya esta activo: cada push a main redespliega el backend.
+services:
+  - type: web
+    name: orquiadeas
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # sync: false = el valor se pone a mano en el dashboard, no en el repo.
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: DEEPSEEK_MODEL
+        value: deepseek-chat
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

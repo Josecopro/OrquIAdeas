@@ -174,7 +174,7 @@ void main() {
     expect(ago(const Duration(minutes: 5)), 'hace 5 min');
     expect(ago(const Duration(hours: 3)), 'hace 3 h');
     expect(ago(const Duration(days: 1)), 'ayer');
-    expect(ago(const Duration(days: 3)), 'hace 3 dias');
+    expect(ago(const Duration(days: 3)), 'hace 3 días');
     expect(ago(const Duration(days: 30)), '21/8/2026');
     // Un reloj adelantado no debe producir "hace -2 min".
     expect(relativeTime(now.add(const Duration(minutes: 2)), now: now), 'ahora');

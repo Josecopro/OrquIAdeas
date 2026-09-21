@@ -1,20 +1,15 @@
 name: Backend CI
+
 on:
   push:
     paths:
       - 'backend/**'
-      - 'pubspec.*'
       - '.github/workflows/backend-ci.yml'
   pull_request:
     paths:
       - 'backend/**'
-      - 'pubspec.*'
       - '.github/workflows/backend-ci.yml'
   workflow_dispatch:
-
-env:
-  DEEPSEEK_MODEL: deepseek-chat
-  SMOKE_PORT: 8091
 
 jobs:
   test:
@@ -28,114 +23,79 @@ jobs:
         with:
           sdk: stable
 
-      - name: Install dependencies
+      - name: Dependencias
         working-directory: backend
         run: dart pub get
 
       - name: Analyze
         working-directory: backend
-        run: dart analyze
+        run: dart analyze --fatal-infos
 
-      - name: Check DeepSeek API key and model
-        shell: bash
-        env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-        run: |
-          if [ -z "$DEEPSEEK_API_KEY" ]; then
-            echo "::error::The secret DEEPSEEK_API_KEY is empty or not configured."
-            exit 1
-          fi
-          echo "Testing key against model '$DEEPSEEK_MODEL'..."
-          code=$(curl -sS -o /tmp/deepseek_check.json -w '%{http_code}' \
-            "https://api.deepseek.com/chat/completions" \
-            -H 'Content-Type: application/json' \
-            -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
-            -d "{\"model\":\"$DEEPSEEK_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"Say OK\"}],\"max_tokens\":8}")
-          echo "DeepSeek API responded with HTTP $code"
-          cat /tmp/deepseek_check.json
-          echo ""
-          case "$code" in
-            200)
-              echo "DeepSeek API key and model OK."
-              ;;
-            400|404)
-              echo "::error::Model '$DEEPSEEK_MODEL' is not valid for this API key. Update DEEPSEEK_MODEL in the workflow env."
-              exit 1
-              ;;
-            401|403)
-              echo "::error::DEEPSEEK_API_KEY is invalid or lacks permissions. Regenerate it and update the repository secret."
-              exit 1
-              ;;
-            402)
-              echo "::error::DeepSeek account has no balance for model '$DEEPSEEK_MODEL'."
-              exit 1
-              ;;
-            429)
-              echo "::error::Rate limit hit for DEEPSEEK_API_KEY on model '$DEEPSEEK_MODEL'."
-              exit 1
-              ;;
-            *)
-              echo "::error::Unexpected DeepSeek API response."
-              exit 1
-              ;;
-          esac
+      - name: Selfcheck
+        working-directory: backend
+        run: dart run --enable-asserts tool/selfcheck.dart
 
-      - name: Start backend server
+      - name: El servidor arranca y responde /health
         working-directory: backend
         env:
-          PORT: ${{ env.SMOKE_PORT }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_MODEL: ${{ env.DEEPSEEK_MODEL }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          PORT: 8091
+          # Clave de mentira a proposito: aqui no se llama a DeepSeek, solo se
+          # comprueba que el servidor levanta y reporta su configuracion.
+          DEEPSEEK_API_KEY: clave-de-prueba
         run: |
-          set -e
           dart run lib/server.dart > /tmp/backend.log 2>&1 &
-          echo "server_pid=$!" > /tmp/backend.pid
+          echo $! > /tmp/backend.pid
           for i in $(seq 1 30); do
-            if curl -fsS "http://127.0.0.1:$SMOKE_PORT/health" > /tmp/health.json 2>/dev/null; then
-              echo "Health check OK: $(cat /tmp/health.json)"
+            if curl -fsS "http://127.0.0.1:$PORT/health" > /tmp/health.json; then
+              cat /tmp/health.json
+              grep -q '"llm":true' /tmp/health.json
+              kill "$(cat /tmp/backend.pid)" 2>/dev/null || true
               exit 0
             fi
             sleep 1
           done
-          echo "Server did not become healthy in time."
+          echo "::error::El servidor no arranco a tiempo."
           cat /tmp/backend.log
           exit 1
 
-      - name: Run chat smoke test
-        shell: bash
-        run: |
-          set -e
-          response=$(curl -sS -w '\n%{http_code}' -X POST "http://127.0.0.1:$SMOKE_PORT/chat" \
-            -H 'Content-Type: application/json' \
-            -d '{"query": "Como preparar cascarilla de cafe para filtrar agua?"}')
-          status="${response##*$'\n'}"
-          body="${response%$'\n'*}"
-          echo "HTTP status: $status"
-          echo "Response body: $body"
-          if [ "$status" != "200" ]; then
-            echo "Chat request failed."
-            cat /tmp/backend.log
-            exit 1
-          fi
-          echo "$body" | grep -q '"answer"' || {
-            echo "Chat response did not include 'answer'."
-            cat /tmp/backend.log
-            exit 1
-          }
-          echo "Chat smoke test passed."
+      - name: La imagen de produccion compila
+        run: docker build -t orquiadeas-backend backend
 
-      - name: Stop backend server
-        if: always()
-        run: |
-          if [ -f /tmp/backend.pid ]; then
-            kill "$(cat /tmp/backend.pid)" 2>/dev/null || true
-          fi
-
-      - name: Upload backend logs
+      - name: Logs del backend
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: backend-logs
           path: /tmp/backend.log
+
+  deepseek:
+    # Gasta una llamada real a la API y necesita el secret, asi que no corre en
+    # cada push ni en PRs de forks: se lanza a mano cuando se cambia de modelo
+    # o se sospecha de la clave.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      DEEPSEEK_MODEL: deepseek-chat
+    steps:
+      - name: La clave y el modelo de DeepSeek sirven
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "::error::Falta el secret DEEPSEEK_API_KEY."
+            exit 1
+          fi
+          code=$(curl -sS -o /tmp/deepseek.json -w '%{http_code}' \
+            "https://api.deepseek.com/chat/completions" \
+            -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
+            -d "{\"model\":\"$DEEPSEEK_MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"Say OK\"}],\"max_tokens\":8}")
+          cat /tmp/deepseek.json; echo
+          case "$code" in
+            200) echo "Clave y modelo OK." ;;
+            400|404) echo "::error::El modelo '$DEEPSEEK_MODEL' no vale para esta clave."; exit 1 ;;
+            401|403) echo "::error::DEEPSEEK_API_KEY invalida o sin permisos."; exit 1 ;;
+            402) echo "::error::La cuenta de DeepSeek no tiene saldo."; exit 1 ;;
+            429) echo "::error::Limite de peticiones alcanzado."; exit 1 ;;
+            *) echo "::error::Respuesta inesperada de DeepSeek (HTTP $code)."; exit 1 ;;
+          esac

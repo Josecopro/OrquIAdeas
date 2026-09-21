@@ -1,0 +1,66 @@
+name: Web
+
+# Publica la version web en GitHub Pages en cada push a main.
+# Requiere una sola vez: Settings > Pages > Source: GitHub Actions.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Dependencias
+        working-directory: frontend
+        run: flutter pub get
+
+      - name: Compila la web
+        working-directory: frontend
+        # base-href lleva el nombre del repo porque Pages sirve el sitio en
+        # josecopro.github.io/OrquIAdeas/ y no en la raiz del dominio.
+        run: |
+          flutter build web --release \
+            --base-href "/OrquIAdeas/" \
+            --dart-define=BACKEND_BASE_URL=https://orquiadeas.onrender.com
+
+      - name: Configura Pages
+        uses: actions/configure-pages@v5
+
+      - name: Sube el sitio
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Despliega en Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

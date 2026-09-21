@@ -16,9 +16,9 @@ const Color _ink = Color(0xFF5C5748);
 /// Preguntas de ejemplo del estado vacio. El tutorial promete que se pueden
 /// tocar, asi que se mandan solas.
 const List<String> _suggestions = <String>[
-  'Como hago un biofiltro casero?',
-  'Sirve el carbon activado para agua lluvia?',
-  'Puedo reutilizar el agua de riego?',
+  '¿Cómo hago un biofiltro casero?',
+  '¿Sirve el carbón activado para agua lluvia?',
+  '¿Puedo reutilizar el agua de riego?',
 ];
 
 class ChatPage extends StatefulWidget {
@@ -176,8 +176,8 @@ class _ChatPageState extends State<ChatPage> {
             text: error is ApiUnavailable
                 ? 'No pude conectarme. Revisa que tengas internet y vuelve a '
                     'intentar: si el servidor estaba dormido, el siguiente '
-                    'mensaje sale mas rapido.'
-                : 'Algo salio mal al responder. Intenta de nuevo en un momento.',
+                    'mensaje sale más rápido.'
+                : 'Algo salió mal al responder. Intenta de nuevo en un momento.',
             timestamp: DateTime.now(),
           ),
         );
@@ -344,8 +344,8 @@ class _RecentChatsDrawer extends StatelessWidget {
                   ? const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 20),
                       child: Text(
-                        'Todavia no tienes chats guardados. El primero aparece '
-                        'aqui apenas hagas una pregunta.',
+                        'Todavía no tienes chats guardados. El primero aparece '
+                        'aquí apenas hagas una pregunta.',
                         style: TextStyle(
                           fontSize: 13.5,
                           color: _ink,
@@ -462,8 +462,8 @@ class _EmptyState extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         const Text(
-          'Te ayudo a transformar la cascarilla de cafe en biofiltros, carbon '
-          'activado y agua reutilizable. Preguntame con tus propias palabras.',
+          'Te ayudo a transformar la cascarilla de café en biofiltros, carbón '
+          'activado y agua reutilizable. Pregúntame con tus propias palabras.',
           style: TextStyle(fontSize: 15, color: _ink, height: 1.45),
         ),
         const SizedBox(height: 26),
@@ -630,7 +630,7 @@ class _WakingUpBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       color: const Color(0xFFFDF2E0),
       child: const Text(
-        'El servidor estaba dormido y se esta despertando. La primera '
+        'El servidor estaba dormido y se está despertando. La primera '
         'respuesta puede tardar hasta un minuto.',
         style: TextStyle(fontSize: 12.5, color: Color(0xFF5D3B1F), height: 1.35),
       ),
@@ -668,7 +668,7 @@ class _Composer extends StatelessWidget {
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
               decoration: InputDecoration(
-                hintText: 'Pregunta sobre cascarilla de cafe...',
+                hintText: 'Pregunta sobre cascarilla de café...',
                 filled: true,
                 fillColor: const Color(0xFFF2F5F3),
                 border: OutlineInputBorder(

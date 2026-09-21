@@ -39,7 +39,7 @@ String relativeTime(DateTime when, {DateTime? now}) {
     return 'ayer';
   }
   if (difference.inDays < 7) {
-    return 'hace ${difference.inDays} dias';
+    return 'hace ${difference.inDays} días';
   }
   return '${when.day}/${when.month}/${when.year}';
 }

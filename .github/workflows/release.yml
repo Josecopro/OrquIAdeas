@@ -1,0 +1,95 @@
+name: Release
+
+# Publica el APK firmado en un Release de GitHub y deja el AAB como artifact
+# para subirlo a Play Console. Se dispara con un tag: git tag v1.0.0 && git push --tags
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Restaura el keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Falta el secret ANDROID_KEYSTORE_BASE64. Sin el, el APK saldria firmado con la debug key y Play lo rechaza."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/orquiadeas.jks"
+          cat > frontend/android/key.properties <<PROPS
+          storeFile=$RUNNER_TEMP/orquiadeas.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          PROPS
+
+      - name: Dependencias
+        working-directory: frontend
+        run: flutter pub get
+
+      - name: Compila APK y AAB
+        working-directory: frontend
+        run: |
+          flutter build apk --release
+          flutter build appbundle --release
+
+      - name: El APK sale firmado y con permiso de INTERNET
+        working-directory: frontend
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+
+          # Sin INTERNET la app instalada no puede hablar con el backend y el
+          # chat muere con SocketException en cada mensaje.
+          "$AAPT" dump permissions "$APK" | tee /tmp/perms.txt
+          grep -q 'android.permission.INTERNET' /tmp/perms.txt \
+            || { echo "::error::El APK salio sin permiso de INTERNET."; exit 1; }
+
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/certs.txt
+          grep -qi 'CN=Android Debug' /tmp/certs.txt \
+            && { echo "::error::El APK quedo firmado con la debug key."; exit 1; }
+          echo "APK firmado y con red."
+
+      - name: Publica el Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "OrquIAdeas ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            frontend/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Guarda el AAB para Play Console
+        uses: actions/upload-artifact@v4
+        with:
+          name: orquiadeas-appbundle
+          path: frontend/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
