@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/services/voice.dart';
 import '../data/chat_repository.dart';
 import '../domain/chat_message.dart';
 import '../domain/conversation.dart';
@@ -37,12 +40,19 @@ class _ChatPageState extends State<ChatPage> {
   final ScrollController _scrollController = ScrollController();
   final List<ChatMessage> _messages = <ChatMessage>[];
 
+  final VoiceService _voice = VoiceService();
+
   List<Conversation> _conversations = const <Conversation>[];
   String? _conversationId;
   bool _isSending = false;
   bool _isOpening = false;
   bool _serverIsWakingUp = false;
   Timer? _wakeUpTimer;
+
+  /// Se apaga solo si el telefono resulta no tener con que escuchar.
+  bool _hayMicrofono = true;
+  bool _escuchando = false;
+  int? _leyendo;
 
   @override
   void initState() {
@@ -53,6 +63,7 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void dispose() {
     _wakeUpTimer?.cancel();
+    unawaited(_voice.callar());
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -72,6 +83,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _openConversation(Conversation conversation) async {
+    _callarLoQueSuene();
     setState(() {
       _conversationId = conversation.id;
       _messages.clear();
@@ -108,6 +120,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _startNewChat() {
+    _callarLoQueSuene();
     setState(() {
       _conversationId = null;
       _messages.clear();
@@ -115,7 +128,18 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  Future<void> _send([String? preset]) async {
+  /// Al cambiar de chat, la lista de mensajes se vacia: dejar la voz leyendo
+  /// dejaria sonando un texto que ya no esta en pantalla, y el indice de
+  /// [_leyendo] pasaria a apuntar a otro mensaje.
+  void _callarLoQueSuene() {
+    if (_leyendo == null) {
+      return;
+    }
+    unawaited(_voice.callar());
+    setState(() => _leyendo = null);
+  }
+
+  Future<void> _send([String? preset, bool desdeVoz = false]) async {
     final query = (preset ?? _controller.text).trim();
     if (query.isEmpty || _isSending) {
       return;
@@ -161,6 +185,11 @@ class _ChatPageState extends State<ChatPage> {
           ),
         );
       });
+      // Quien pregunto hablando probablemente tampoco quiere leer la
+      // respuesta: se la lee sola, sin tener que buscar el altavoz.
+      if (desdeVoz) {
+        unawaited(_leer(_messages.length - 1));
+      }
       unawaited(_loadConversations());
     } catch (error, stackTrace) {
       // El detalle tecnico se queda en el log: al caficultor no le sirve.
@@ -191,6 +220,107 @@ class _ChatPageState extends State<ChatPage> {
         });
         _scrollToBottom();
       }
+    }
+  }
+
+  /// Lo que TalkBack dice en voz alta cuando el estado cambia sin que cambie
+  /// el foco. Sin esto, quien no ve la pantalla no sabe si el microfono
+  /// arranco.
+  void _anunciar(String mensaje) {
+    if (!mounted) {
+      return;
+    }
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        mensaje,
+        TextDirection.ltr,
+      ),
+    );
+  }
+
+  /// Un toque arranca el dictado; el siguiente lo corta y manda lo que haya.
+  Future<void> _microfono() async {
+    if (_escuchando) {
+      _terminarDictado(await _voice.dejarDeEscuchar());
+      return;
+    }
+
+    if (!await _voice.preparar()) {
+      if (!mounted) {
+        return;
+      }
+      // Se dice en una frase y se quita el boton: dejarlo ahi sin funcionar es
+      // peor que no haberlo puesto.
+      setState(() => _hayMicrofono = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Este teléfono no puede escuchar. Escribe tu pregunta y te '
+            'respondo igual.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    _controller.clear();
+    setState(() => _escuchando = true);
+    unawaited(HapticFeedback.mediumImpact());
+    _anunciar('Escuchando. Habla ahora.');
+
+    await _voice.escuchar(
+      onTexto: (String texto, bool esFinal) {
+        if (!mounted) {
+          return;
+        }
+        // El texto crece en la caja mientras se habla: quien sí ve la pantalla
+        // necesita saber que la esta entendiendo.
+        _controller.value = TextEditingValue(
+          text: texto,
+          selection: TextSelection.collapsed(offset: texto.length),
+        );
+        if (esFinal) {
+          _terminarDictado(texto);
+        }
+      },
+      onFin: () => _terminarDictado(_controller.text),
+    );
+  }
+
+  /// Cierra el dictado una sola vez: el resultado final y el aviso de que el
+  /// reconocedor se apago llegan los dos, y en cualquier orden.
+  void _terminarDictado(String texto) {
+    if (!_escuchando || !mounted) {
+      return;
+    }
+    setState(() => _escuchando = false);
+    unawaited(HapticFeedback.lightImpact());
+
+    final pregunta = texto.trim();
+    if (pregunta.isEmpty) {
+      _anunciar('No entendí nada. Toca el micrófono e intenta otra vez.');
+      return;
+    }
+    unawaited(_send(pregunta, true));
+  }
+
+  /// Lee en voz alta el mensaje [index], o lo calla si ya estaba sonando.
+  Future<void> _leer(int index) async {
+    if (_leyendo == index) {
+      await _voice.callar();
+      if (mounted) {
+        setState(() => _leyendo = null);
+      }
+      return;
+    }
+
+    setState(() => _leyendo = index);
+    await _voice.leer(_messages[index].text);
+    // Si mientras sonaba se toco el altavoz de otro mensaje, ese otro ya es el
+    // que manda: este no debe apagar nada.
+    if (mounted && _leyendo == index) {
+      setState(() => _leyendo = null);
     }
   }
 
@@ -246,6 +376,8 @@ class _ChatPageState extends State<ChatPage> {
                 controller: _controller,
                 isSending: _isSending,
                 onSend: _send,
+                onMic: _hayMicrofono ? _microfono : null,
+                isListening: _escuchando,
               ),
             ],
           ),
@@ -274,7 +406,11 @@ class _ChatPageState extends State<ChatPage> {
           if (index == _messages.length) {
             return const _TypingBubble();
           }
-          return _Bubble(message: _messages[index]);
+          return _Bubble(
+            message: _messages[index],
+            isSpeaking: _leyendo == index,
+            onListen: () => _leer(index),
+          );
         },
       ),
     );
@@ -533,9 +669,17 @@ class _SuggestionChip extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message});
+  const _Bubble({
+    required this.message,
+    this.onListen,
+    this.isSpeaking = false,
+  });
 
   final ChatMessage message;
+
+  /// Solo las respuestas del asistente se leen en voz alta.
+  final VoidCallback? onListen;
+  final bool isSpeaking;
 
   @override
   Widget build(BuildContext context) {
@@ -571,15 +715,35 @@ class _Bubble extends StatelessWidget {
                   height: 1.35,
                 ),
               )
-            : MarkdownBody(
-                data: message.text,
-                styleSheet: MarkdownStyleSheet(
-                  p: const TextStyle(
-                    color: Color(0xFF1B1B1B),
-                    fontSize: 15,
-                    height: 1.35,
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  MarkdownBody(
+                    data: message.text,
+                    styleSheet: MarkdownStyleSheet(
+                      p: const TextStyle(
+                        color: Color(0xFF1B1B1B),
+                        fontSize: 15,
+                        height: 1.35,
+                      ),
+                    ),
                   ),
-                ),
+                  if (onListen != null)
+                    IconButton(
+                      onPressed: onListen,
+                      // El tooltip es tambien lo que lee TalkBack.
+                      tooltip: isSpeaking
+                          ? 'Parar la lectura'
+                          : 'Escuchar esta respuesta',
+                      color: _green,
+                      icon: Icon(
+                        isSpeaking
+                            ? Icons.stop_circle_outlined
+                            : Icons.volume_up_rounded,
+                      ),
+                    ),
+                ],
               ),
       ),
     );
@@ -643,11 +807,18 @@ class _Composer extends StatelessWidget {
     required this.controller,
     required this.isSending,
     required this.onSend,
+    required this.onMic,
+    required this.isListening,
   });
 
   final TextEditingController controller;
   final bool isSending;
   final VoidCallback onSend;
+
+  /// Nulo cuando el telefono no tiene con que escuchar: entonces no se dibuja
+  /// el boton en vez de dejar uno muerto.
+  final VoidCallback? onMic;
+  final bool isListening;
 
   @override
   Widget build(BuildContext context) {
@@ -660,6 +831,17 @@ class _Composer extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
+          if (onMic != null) ...<Widget>[
+            _SquareButton(
+              onPressed: isSending ? null : onMic,
+              // Mismo texto para el tooltip y para el lector de pantalla.
+              tooltip: isListening ? 'Dejar de dictar' : 'Dictar tu pregunta',
+              background: isListening ? _accent : const Color(0xFFF2F5F3),
+              foreground: isListening ? Colors.white : _green,
+              icon: isListening ? Icons.stop_rounded : Icons.mic_rounded,
+            ),
+            const SizedBox(width: 8),
+          ],
           Expanded(
             child: TextField(
               controller: controller,
@@ -668,7 +850,9 @@ class _Composer extends StatelessWidget {
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
               decoration: InputDecoration(
-                hintText: 'Escribe tu pregunta...',
+                hintText: isListening
+                    ? 'Escuchando... habla ahora'
+                    : 'Escribe tu pregunta...',
                 filled: true,
                 fillColor: const Color(0xFFF2F5F3),
                 border: OutlineInputBorder(
@@ -701,6 +885,44 @@ class _Composer extends StatelessWidget {
                 : const Icon(Icons.send_rounded),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 52x52: por encima de los 48 dp que pide Material para algo que se toca con
+/// el dedo, y del mismo tamano que el boton de enviar.
+class _SquareButton extends StatelessWidget {
+  const _SquareButton({
+    required this.onPressed,
+    required this.tooltip,
+    required this.background,
+    required this.foreground,
+    required this.icon,
+  });
+
+  final VoidCallback? onPressed;
+  final String tooltip;
+  final Color background;
+  final Color foreground;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: FilledButton(
+        style: FilledButton.styleFrom(
+          backgroundColor: background,
+          foregroundColor: foreground,
+          fixedSize: const Size(52, 52),
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        onPressed: onPressed,
+        child: Icon(icon),
       ),
     );
   }

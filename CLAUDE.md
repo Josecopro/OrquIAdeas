@@ -34,6 +34,22 @@ nada. La app genera un id aleatorio de 32 hex la primera vez que se abre
 la cuenta. Si el usuario borra los datos de la app, pierde sus chats: es el
 precio aceptado por no pedirle credenciales.
 
+### La voz es del telefono, no del backend
+
+El dictado y la lectura en voz alta (`core/services/voice.dart`) usan el
+reconocedor y el sintetizador que ya trae el dispositivo: `speech_to_text` y
+`flutter_tts`. No hay servicio remoto, ni clave, ni costo por uso, y el backend
+ni se entera.
+
+El dictado **se manda solo** a los 3 segundos de silencio. Se eligio asi porque
+el usuario objetivo puede no saber escribir comodo en un teclado tactil; el
+precio es que una frase pensada despacio se puede cortar, y por eso la pausa es
+de 3 segundos y no de los 2 que trae por defecto.
+
+Si el telefono no tiene reconocedor, el boton del microfono **no se dibuja**.
+No hay dialogo de error: un usuario que nunca vio el microfono no lo echa de
+menos.
+
 ### Datos
 
 Tres tablas en Supabase (`backend/supabase_schema.sql`): `devices`,
@@ -81,14 +97,20 @@ flutter analyze --fatal-infos
 flutter test
 flutter run                     # contra produccion, sin configurar nada
 
-# Backend local + la app
+# La app contra produccion si esta sana, y si no contra un backend local
 ./run-dev.sh                    # en el navegador
 ./run-dev.sh movil              # en el telefono conectado por USB
+BACKEND=local ./run-dev.sh      # sin preguntarle a Render
 ```
 
-`run-dev.sh movil` hace `adb reverse tcp:8080 tcp:8080` antes de arrancar: el
-telefono no ve el `localhost` del PC. En el emulador el equivalente es
-`http://10.0.2.2:8080` y no hace falta el tunel.
+`run-dev.sh` empieza por `GET /health` de produccion y solo la usa si `llm` y
+`db` vienen en `true`: un backend levantado pero sin claves responde igual y
+manda al desarrollador a perseguir un fantasma. Si no, levanta el backend local.
+
+Cuando cae a local y el destino es `movil`, hace `adb reverse tcp:8080
+tcp:8080` antes de arrancar: el telefono no ve el `localhost` del PC. Contra
+Render ese tunel no hace falta. En el emulador el equivalente es
+`http://10.0.2.2:8080`.
 
 `backend/tool/selfcheck.dart` son asserts sueltos, sin framework de tests. Si
 agregas logica de parseo o de formato al backend, el assert va ahi.
@@ -128,10 +150,20 @@ Secrets de GitHub para el release de Android: `ANDROID_KEYSTORE_BASE64`,
   frio son ~30 segundos medidos. Por eso `ApiClient` tiene timeout de 90 s
   para escribir y la app avisa a los 6 s que el servidor se esta despertando.
   No bajes esos timeouts sin pensarlo.
-- **El permiso de INTERNET va en `android/app/src/main/AndroidManifest.xml`.**
+- **Los permisos van en `android/app/src/main/AndroidManifest.xml`.**
   Los manifests de `debug/` y `profile/` solo aplican en esos build types; si
-  desaparece del de `main`, el APK de release se queda sin red y el chat muere
-  con `SocketException`. El workflow de release lo verifica antes de publicar.
+  INTERNET desaparece del de `main`, el APK de release se queda sin red y el
+  chat muere con `SocketException`. El workflow de release lo verifica antes de
+  publicar. `RECORD_AUDIO` esta ahi por lo mismo, y ademas el `<queries>` del
+  mismo archivo declara `android.speech.RecognitionService` y
+  `android.intent.action.TTS_SERVICE`: desde Android 11, sin eso, el dictado y
+  la lectura se comportan como si el telefono no los tuviera.
+- **`speech_to_text` esta capada por debajo de 7.5.0.** Esa version exige Dart
+  3.12 y el equipo de desarrollo va en 3.10; el CI, en cambio, trae Flutter
+  stable y la instalaria. `frontend/pubspec.lock` esta commiteado justo para
+  que las dos maquinas resuelvan lo mismo.
+- **El dictado solo existe en Chrome y Edge.** La Web Speech API no esta en
+  Firefox. La lectura en voz alta si funciona en todos.
 - **Las carpetas de plataforma (`android/`, `ios/`, `web/`) van al repo.** Si
   vuelven a quedar ignoradas, no se puede compilar la app desde un clon limpio
   ni en CI.

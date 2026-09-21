@@ -3,6 +3,9 @@
          release no tiene red: los manifests de debug/ y profile/ solo
          aplican en esos build types. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Dictar la pregunta. Va aqui, en main/, por lo mismo que INTERNET: los
+         manifests de debug/ y profile/ no llegan al APK de release. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 
     <application
         android:label="OrquIAdeas"
@@ -45,6 +48,15 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Desde Android 11 una app no ve los servicios de otras si no los
+             declara aqui. Sin estos dos, el dictado y la lectura en voz alta
+             se comportan como si el telefono no los tuviera. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
     </queries>
 </manifest>

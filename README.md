@@ -62,9 +62,14 @@ nunca en la app.
 **3. Levantar todo.**
 
 ```bash
-./run-dev.sh          # backend + la app en el navegador
-./run-dev.sh movil    # backend + la app en el telefono conectado por USB
+./run-dev.sh          # la app en el navegador
+./run-dev.sh movil    # la app en el telefono conectado por USB
 ```
+
+El script mira primero el backend de produccion y solo lo usa si esta sano
+(`/health` con `llm` y `db` en `true`). Si no, levanta el backend local, que es
+para lo que hace falta el `.env` del paso anterior. Para saltarte la consulta:
+`BACKEND=local ./run-dev.sh`.
 
 O el backend por separado:
 
@@ -91,8 +96,9 @@ Con la app corriendo: `r` recarga en caliente, `R` reinicia, `q` sale.
 ### Contra el backend local
 
 El telefono y el PC son dos maquinas distintas: `localhost` dentro del telefono
-no es tu backend. `./run-dev.sh movil` resuelve eso solo, abriendo un tunel con
-`adb reverse` antes de arrancar la app. A mano seria:
+no es tu backend. `./run-dev.sh movil` resuelve eso solo cuando usa el backend
+local, abriendo un tunel con `adb reverse` antes de arrancar la app. A mano
+seria:
 
 ```bash
 adb reverse tcp:8080 tcp:8080
@@ -118,6 +124,8 @@ funciona igual:
 ## Que hace la app
 
 - Chat con el asistente, con el contexto de los ultimos turnos.
+- Dictar la pregunta en vez de escribirla: se manda sola al terminar de hablar.
+- Escuchar cualquier respuesta en voz alta, con el boton del altavoz.
 - Menu lateral con los chats recientes y boton de chat nuevo.
 - Tutorial de cuatro pantallas la primera vez que se abre.
 - Sin login: la app genera un id y lo guarda en el telefono.

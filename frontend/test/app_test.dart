@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:orquiadeas/core/network/api_client.dart';
 import 'package:orquiadeas/core/services/ai_service.dart';
 import 'package:orquiadeas/core/services/session.dart';
+import 'package:orquiadeas/core/services/voice.dart';
 import 'package:orquiadeas/features/chat/data/chat_repository.dart';
 import 'package:orquiadeas/features/chat/domain/chat_message.dart';
 import 'package:orquiadeas/features/chat/domain/conversation.dart';
@@ -178,5 +179,55 @@ void main() {
     expect(ago(const Duration(days: 30)), '21/8/2026');
     // Un reloj adelantado no debe producir "hace -2 min".
     expect(relativeTime(now.add(const Duration(minutes: 2)), now: now), 'ahora');
+  });
+
+  test('textoParaVoz deja el Markdown en algo que se pueda leer', () {
+    // Lo que el lector diria si no se limpiara: "numeral numeral Biofiltro
+    // asterisco asterisco casero asterisco asterisco".
+    const respuesta = '''
+## Biofiltro **casero**
+
+Necesitas *cascarilla* seca y un balde.
+
+1. Lava la cascarilla.
+2. Ponla en capas.
+
+- Revisa el `pH` del agua.
+- Mira la [guia de la FNC](https://federaciondecafeteros.org/guia).
+
+---
+
+> El agua debe salir clara.
+''';
+
+    final leido = textoParaVoz(respuesta);
+
+    expect(leido, contains('Biofiltro casero'));
+    expect(leido, contains('Necesitas cascarilla seca'));
+    expect(leido, contains('Lava la cascarilla.'));
+    expect(leido, contains('Revisa el pH del agua.'));
+    expect(leido, contains('Mira la guia de la FNC.'));
+    expect(leido, contains('El agua debe salir clara.'));
+    // Ninguna marca de Markdown sobrevive.
+    expect(leido, isNot(contains('#')));
+    expect(leido, isNot(contains('*')));
+    expect(leido, isNot(contains('`')));
+    expect(leido, isNot(contains('https://')));
+    expect(leido, isNot(contains('---')));
+  });
+
+  test('textoParaVoz no parte palabras con guion bajo', () {
+    expect(textoParaVoz('Guarda el device_id del telefono.'),
+        'Guarda el device_id del telefono.');
+    expect(textoParaVoz('Es _muy_ importante.'), 'Es muy importante.');
+  });
+
+  test('textoParaVoz se salta los bloques de codigo', () {
+    const conCodigo = 'Corre esto:\n\n```bash\nflutter run\n```\n\nY listo.';
+    final leido = textoParaVoz(conCodigo);
+
+    expect(leido, contains('Corre esto:'));
+    expect(leido, contains('Y listo.'));
+    expect(leido, isNot(contains('flutter run')));
   });
 }

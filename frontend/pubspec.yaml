@@ -4,7 +4,7 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.2.0 <4.0.0"
+  sdk: ">=3.4.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -13,6 +13,13 @@ dependencies:
 
   flutter_markdown_plus: ^1.0.12
   shared_preferences: ^2.3.2
+
+  # Dictar la pregunta y escuchar la respuesta, con el reconocedor y la voz del
+  # propio telefono: no hay servicio de pago ni clave detras.
+  # speech_to_text queda por debajo de 7.5.0 a proposito: esa exige Dart 3.12 y
+  # el equipo de desarrollo va en 3.10.
+  speech_to_text: ">=7.4.0 <7.5.0"
+  flutter_tts: ^4.2.5
 
 dev_dependencies:
   flutter_test:
