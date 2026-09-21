@@ -1,0 +1,154 @@
+# CLAUDE.md
+
+Guia para trabajar en este repo. Contexto que no se deduce leyendo el codigo.
+
+## Que es
+
+OrquIAdeas es un asistente de chat para pequenos caficultores sobre
+aprovechamiento de la cascarilla de cafe: biofiltros de bajo costo, carbon
+activado artesanal y reutilizacion de agua.
+
+**Mobile first.** La pantalla de referencia es un telefono Android de gama baja
+con datos moviles, no un escritorio. Los usuarios no son tecnicos: nada de
+jerga, ni mensajes de error con excepciones, ni pasos que exijan configurar
+algo.
+
+## Arquitectura
+
+```
+frontend/   Flutter (Android, iOS, web). Paquete: orquiadeas
+backend/    API Dart con shelf.  Paquete: orquiadeas_backend
+rag_scripts/  Ingesta del CSV a Pinecone. NO esta conectada al backend.
+```
+
+- La app **nunca** habla con Supabase ni con DeepSeek: solo con el backend.
+- El backend es el unico que tiene las claves.
+- `frontend/lib` va por features (`features/chat`, `features/onboarding`) con
+  `data/`, `domain/` y `presentation/` adentro. Lo transversal vive en `core/`.
+
+### La cuenta es el dispositivo
+
+No hay login, ni registro, ni contrasena: es deliberado, el usuario no escribe
+nada. La app genera un id aleatorio de 32 hex la primera vez que se abre
+(`core/services/session.dart`) y lo guarda en `shared_preferences`. Ese id es
+la cuenta. Si el usuario borra los datos de la app, pierde sus chats: es el
+precio aceptado por no pedirle credenciales.
+
+### Datos
+
+Tres tablas en Supabase (`backend/supabase_schema.sql`): `devices`,
+`conversations` y `messages`. Cada conversacion es un "chat reciente" del menu
+lateral.
+
+`messages` guarda `device_id` ademas de `conversation_id` a proposito: deja
+filtrar por dueno sin join, para que un id de conversacion ajeno no devuelva
+nada.
+
+Las tablas tienen **RLS activo y ninguna policy**. El backend entra con
+`SUPABASE_SERVICE_ROLE_KEY`, que ignora RLS. Si alguna vez la app hablara
+directo con Supabase, ahi irian las policies por `device_id`.
+
+## API
+
+| Metodo | Ruta | Que hace |
+|---|---|---|
+| `GET` | `/health` | `{"status","llm","db"}`. `llm` y `db` dicen si hay claves. |
+| `POST` | `/chat` | `{query, device_id?, conversation_id?}`. Sin `conversation_id` abre un chat nuevo y devuelve su `conversation_id` y `title`. |
+| `GET` | `/conversations?device_id=` | Los chats recientes. |
+| `GET` | `/conversations/<id>/messages?device_id=` | Los mensajes de un chat. |
+
+**El historial es un extra.** Si Supabase falla, `/chat` responde igual, sin
+`conversation_id`. La app tiene que aguantar esa respuesta (hay un test que lo
+cubre). Nunca hagas que un fallo de la base tumbe una respuesta del modelo.
+
+El modelo recibe los ultimos 10 turnos como contexto. Sin eso no recuerda nada
+y deja de ser un chat.
+
+## Comandos
+
+```bash
+# Backend
+cd backend
+dart pub get
+dart analyze --fatal-infos
+dart run --enable-asserts tool/selfcheck.dart
+set -a; source .env; set +a; dart run lib/server.dart
+
+# Frontend
+cd frontend
+flutter pub get
+flutter analyze --fatal-infos
+flutter test
+flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:8080   # emulador Android
+
+# Los dos juntos, en el navegador
+./run-web.sh
+```
+
+`backend/tool/selfcheck.dart` son asserts sueltos, sin framework de tests. Si
+agregas logica de parseo o de formato al backend, el assert va ahi.
+
+## Despliegue
+
+| Que | Donde | Cuando |
+|---|---|---|
+| Backend | Render, `https://orquiadeas.onrender.com` | **Cada push a `main`**, automatico |
+| Web | GitHub Pages, `https://josecopro.github.io/OrquIAdeas/` | Cada push a `main` que toque `frontend/` |
+| APK | GitHub Releases | Al empujar un tag `v*` |
+| AAB | Artifact del workflow Release | Al empujar un tag `v*`; se sube a Play a mano |
+
+**El push a `main` despliega el backend en produccion.** Las variables de
+entorno viven en el dashboard de Render, no en el repo: si un commit cambia
+las claves que el codigo espera, hay que ponerlas en Render *antes* de
+empujar, o produccion se cae.
+
+`render.yaml` describe el servicio, pero el servicio se creo a mano en el
+dashboard: por ahora manda el dashboard.
+
+### Variables
+
+Backend (`backend/.env` en local, dashboard de Render en produccion):
+`DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`, `SUPABASE_URL`,
+`SUPABASE_SERVICE_ROLE_KEY`.
+
+Frontend: solo `BACKEND_BASE_URL` por `--dart-define`. Por defecto apunta a
+produccion (`core/config/app_config.dart`).
+
+Secrets de GitHub para el release de Android: `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
+
+## Trampas conocidas
+
+- **Render free tier duerme el servicio a los 15 minutos.** El arranque en
+  frio son ~30 segundos medidos. Por eso `ApiClient` tiene timeout de 90 s
+  para escribir y la app avisa a los 6 s que el servidor se esta despertando.
+  No bajes esos timeouts sin pensarlo.
+- **El permiso de INTERNET va en `android/app/src/main/AndroidManifest.xml`.**
+  Los manifests de `debug/` y `profile/` solo aplican en esos build types; si
+  desaparece del de `main`, el APK de release se queda sin red y el chat muere
+  con `SocketException`. El workflow de release lo verifica antes de publicar.
+- **Las carpetas de plataforma (`android/`, `ios/`, `web/`) van al repo.** Si
+  vuelven a quedar ignoradas, no se puede compilar la app desde un clon limpio
+  ni en CI.
+- **Android necesita un JDK <= 21 con Gradle 8.x.** Por eso el wrapper esta en
+  Gradle 9.1.0: con 8.14 y Java 25 el build falla con un
+  error "What went wrong: 25.0.3" que no explica nada.
+- `applicationId` es `cafe.orquideas.app`, DNS invertido del dominio
+  `orquideas.cafe`. Una vez publicado en Play no se puede cambiar.
+
+## Convenciones
+
+- Codigo, comentarios e identificadores en espanol **sin tildes**.
+- Texto que ve el usuario en espanol **con tildes y signos de apertura**.
+- Los comentarios explican *por que*, no *que*. Si el codigo ya lo dice, no lo
+  repitas.
+- `dart analyze --fatal-infos` y `flutter analyze --fatal-infos` tienen que
+  pasar limpios: los `analysis_options.yaml` ya estan bien formados, no los
+  toques a la ligera.
+
+## Fuera de alcance (a proposito)
+
+- **Autenticacion.** Nada de login, registro ni recuperacion de contrasena.
+- **RAG.** `rag_scripts/` y `adsorcion_carbono_db.csv` existen pero el backend
+  no los usa: responde solo con DeepSeek. Conectarlo es trabajo pendiente.
+- Borrar o renombrar conversaciones desde el menu lateral.

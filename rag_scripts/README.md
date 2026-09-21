@@ -1,20 +1,25 @@
-# Instrucciones para el pipeline RAG con Pinecone y OpenAI
+# Ingesta del CSV a Pinecone
 
-1. Copia el archivo `.env.example` a `.env` y coloca tus claves reales.
-2. Instala las dependencias:
-   
-   ```bash
-   pip install -r rag_scripts/requirements.txt
-   ```
-3. Coloca tu archivo `adsorcion_carbono_db.csv` en la raíz del proyecto (o ajusta la ruta en el script).
-4. Ejecuta el script de ingesta:
-   
-   ```bash
-   python rag_scripts/ingest_csv_to_pinecone.py
-   ```
-5. El script creará el índice en Pinecone (si no existe), generará los embeddings y subirá los datos.
+> **El backend todavia no usa esto.** `/chat` responde solo con DeepSeek, sin
+> recuperacion de documentos. Estos scripts dejan los datos listos en Pinecone
+> para cuando se conecte; nada del chat depende de que se hayan corrido.
 
-**Notas:**
-- El nombre del índice por defecto es `cafe`. Puedes cambiarlo en el script si lo deseas.
-- El environment de Pinecone lo encuentras en el dashboard de Pinecone.
-- El script asume que cada fila del CSV es un documento. Si necesitas un procesamiento especial, ajusta la línea donde se genera el texto para el embedding.
+Sube `adsorcion_carbono_db.csv` (literatura sobre remocion de contaminantes por
+adsorcion con materiales carbonosos) a un indice de Pinecone, con embeddings
+generados en local por `all-MiniLM-L6-v2`.
+
+```bash
+pip install -r rag_scripts/requirements.txt
+cp rag_scripts/.env.example rag_scripts/.env   # y pon PINECONE_API_KEY
+python rag_scripts/ingest_csv_to_pinecone.py
+```
+
+El indice se llama `cafe` y se crea solo si no existe. `PINECONE_CLOUD` y
+`PINECONE_REGION` por defecto son `aws` y `us-east-1`.
+
+## Pendientes
+
+- El script hace `pd.read_csv(csv_path)` con los valores por defecto, pero el
+  CSV esta separado por `;` y trae dos lineas de titulo antes de la cabecera.
+  Hay que pasarle `sep=';'` y `skiprows=2` antes de confiar en lo que sube.
+- Falta conectar la busqueda al backend: hoy nadie consulta el indice.

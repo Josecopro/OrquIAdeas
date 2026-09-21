@@ -1,126 +1,131 @@
-# AI Semantic Mobile App
+# OrquIAdeas
 
-Aplicacion movil Flutter para asistencia tecnica y cientifica en el uso de
-cascarilla de cafe para purificacion de agua.
+Asistente de chat para pequenos caficultores sobre aprovechamiento de la
+cascarilla de cafe: biofiltros de bajo costo, carbon activado artesanal y
+reutilizacion de agua.
 
-El proyecto esta separado en frontend y backend para mantener modularidad,
-escalar integraciones IA y facilitar mantenimiento del flujo de chat.
+App movil en Flutter (mobile first) con un backend Dart que habla con DeepSeek
+y guarda las conversaciones en Supabase. Sin login: la cuenta es el telefono.
 
-## Project Structure
+| | |
+|---|---|
+| Backend | https://orquiadeas.onrender.com |
+| Web | https://josecopro.github.io/OrquIAdeas/ |
+| APK | [Releases](https://github.com/Josecopro/OrquIAdeas/releases) |
+
+## Estructura
 
 ```
-ai-semantic-mobile-app
-├── frontend
-│   ├── lib
-│   │   ├── core
-│   │   │   ├── config
-│   │   │   │   └── app_config.dart
-│   │   │   ├── network
-│   │   │   │   └── api_client.dart
-│   │   │   └── services
-│   │   │       └── ai_service.dart
-│   │   ├── features
-│   │   │   ├── chat
-│   │   │   │   ├── data
-│   │   │   │   │   └── chat_repository.dart
-│   │   │   │   ├── domain
-│   │   │   │   │   └── chat_message.dart
-│   │   │   │   └── presentation
-│   │   │   │       └── chat_page.dart
-│   │   └── main.dart
-│   ├── pubspec.yaml
-│   └── analysis_options.yaml
-├── backend
+OrquIAdeas
+├── frontend/              app Flutter (paquete: orquiadeas)
+│   └── lib
+│       ├── core/          config, red y sesion
+│       │   ├── config/app_config.dart
+│       │   ├── network/api_client.dart
+│       │   └── services/  ai_service.dart, session.dart
+│       ├── features/
+│       │   ├── chat/      data/ domain/ presentation/
+│       │   └── onboarding/
+│       └── main.dart
+├── backend/               API Dart con shelf (paquete: orquiadeas_backend)
 │   ├── lib
 │   │   ├── server.dart
-│   │   ├── api
-│   │   │   ├── routes.dart
-│   │   │   └── handlers
-│   │   │       └── chat_handler.dart
-│   │   ├── ai
-│   │   │   └── llm_client.dart
-│   │   └── models
-│   │       └── chat_request.dart
-│   ├── pubspec.yaml
-│   └── analysis_options.yaml
-├── .gitignore
-└── README.md
+│   │   ├── api/           routes.dart, handlers/, json.dart
+│   │   ├── ai/            llm_client.dart
+│   │   ├── data/          supabase_repository.dart
+│   │   └── models/
+│   ├── tool/selfcheck.dart
+│   ├── supabase_schema.sql
+│   └── Dockerfile
+├── rag_scripts/           ingesta a Pinecone (todavia sin conectar)
+├── render.yaml
+└── CLAUDE.md
 ```
 
-## Getting Started
+## Arrancar en local
 
-### Prerequisites
+Necesitas el SDK de Flutter, una API key de DeepSeek y un proyecto de Supabase.
 
-- Flutter SDK
-- Dart SDK
-- API key de DeepSeek
-- Proyecto de Supabase con el esquema de `backend/supabase_schema.sql` aplicado
+**1. La base de datos, una sola vez.** Supabase > SQL Editor > pega
+`backend/supabase_schema.sql` > Run.
 
-### Running the Application
+**2. Las claves.**
 
-1. Inicia el backend:
-
-```
-cd backend
-dart pub get
-cp .env.example .env
-set -a
-source .env
-set +a
-dart run lib/server.dart
+```bash
+cp backend/.env.example backend/.env
+# y completa DEEPSEEK_API_KEY, SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY
 ```
 
-2. Inicia la app Flutter:
+La `service_role` key esta en Supabase > Settings > API. Solo va en el backend:
+nunca en la app.
 
-```
-cd frontend
-flutter pub get
-flutter run
-```
+**3. Levantar todo.**
 
-La app se conecta por defecto al backend hosteado en `https://orquiadeas.onrender.com`.
-Para apuntar a un backend local durante desarrollo:
-
-```
-flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:8080
+```bash
+./run-web.sh          # backend + la app en el navegador
 ```
 
-## Conexion a LLM
+O por separado:
 
-El backend usa DeepSeek (API compatible con OpenAI). Configura `backend/.env`:
-
-```
-DEEPSEEK_API_KEY=tu_api_key
-DEEPSEEK_MODEL=deepseek-chat
-SUPABASE_URL=https://trwqsweenntqishujwei.supabase.co
-SUPABASE_PUBLISHABLE_KEY=tu_publishable_key
+```bash
+cd backend && dart pub get && set -a && source .env && set +a && dart run lib/server.dart
+cd frontend && flutter pub get && flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:8080
 ```
 
-## Cuenta por dispositivo
+(`10.0.2.2` es como el emulador de Android ve el `localhost` de tu maquina. En
+un telefono real usa la IP de tu PC en la red local.)
 
-No hay login ni registro: nadie escribe nada. La app genera un id aleatorio la
-primera vez que se abre y lo guarda en el telefono; ese id es la cuenta. El
-backend crea la fila en `devices` con el primer mensaje y guarda la conversacion
-en Supabase. Al volver a abrir la app, el historial se recupera con
-`GET /history?device_id=...`.
+Sin `--dart-define` la app apunta al backend de produccion.
 
-Aplica una sola vez el esquema de la base de datos:
+## Que hace la app
 
+- Chat con el asistente, con el contexto de los ultimos turnos.
+- Menu lateral con los chats recientes y boton de chat nuevo.
+- Tutorial de cuatro pantallas la primera vez que se abre.
+- Sin login: la app genera un id y lo guarda en el telefono.
+
+## Despliegue
+
+El backend **se redespliega solo en cada push a `main`**. Las claves viven en
+el dashboard de Render, no en el repo: si un commit cambia las que el codigo
+espera, ponlas en Render antes de empujar.
+
+La web se publica sola en GitHub Pages con cada push a `main`.
+
+Para sacar una version de la app:
+
+```bash
+git tag v1.0.0 && git push --tags
 ```
-# Supabase > SQL Editor > pega backend/supabase_schema.sql > Run
+
+El workflow compila el APK y el AAB firmados, publica el APK en un Release y
+deja el AAB como artifact para subir a Play Console. Antes de publicar
+comprueba que el APK trae permiso de INTERNET y que no quedo firmado con la
+debug key.
+
+### Preparar la firma (una sola vez)
+
+```bash
+keytool -genkey -v -keystore ~/orquiadeas.jks -keyalg RSA -keysize 2048 \
+  -validity 10000 -alias orquiadeas
+base64 -w0 ~/orquiadeas.jks          # el valor del secret
 ```
 
-## Mockup Implementado
+En GitHub > Settings > Secrets and variables > Actions:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`.
 
-- Pantalla de chat con estilo visual enfocado en contexto caficultor.
-- Flujo simplificado sin selector de proveedor o modelo.
-- Flujo completo de pregunta-respuesta hacia backend (`/chat`).
+Guarda el `.jks` fuera del repo y no lo pierdas: sin el no se puede volver a
+actualizar la app en Play.
 
-## Features
+Para la web, una sola vez: Settings > Pages > Source: **GitHub Actions**.
 
-- Chat conversacional para asistencia tecnica.
-- Integracion directa con DeepSeek API.
-- Cuenta por dispositivo, sin login ni registro.
-- Historial de chat persistido en Supabase.
-- Mensajes de debug para validar conexion backend/DeepSeek.
+## Desarrollo
 
+Ver [CLAUDE.md](CLAUDE.md): arquitectura, contrato de la API, convenciones y
+las trampas conocidas.
+
+```bash
+cd backend  && dart analyze --fatal-infos && dart run --enable-asserts tool/selfcheck.dart
+cd frontend && flutter analyze --fatal-infos && flutter test
+```
