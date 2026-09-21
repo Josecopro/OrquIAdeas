@@ -62,20 +62,58 @@ nunca en la app.
 **3. Levantar todo.**
 
 ```bash
-./run-web.sh          # backend + la app en el navegador
+./run-dev.sh          # backend + la app en el navegador
+./run-dev.sh movil    # backend + la app en el telefono conectado por USB
 ```
 
-O por separado:
+O el backend por separado:
 
 ```bash
 cd backend && dart pub get && set -a && source .env && set +a && dart run lib/server.dart
-cd frontend && flutter pub get && flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:8080
 ```
 
-(`10.0.2.2` es como el emulador de Android ve el `localhost` de tu maquina. En
-un telefono real usa la IP de tu PC en la red local.)
+## Correr en un telefono
 
-Sin `--dart-define` la app apunta al backend de produccion.
+Contra el backend de produccion no hace falta configurar nada:
+
+```bash
+cd frontend && flutter run
+```
+
+Para que el telefono aparezca en `flutter devices`:
+
+1. Ajustes > Acerca del telefono > toca **Numero de compilacion** siete veces.
+2. Ajustes > Opciones de desarrollador > activa **Depuracion por USB**.
+3. Conecta el cable y acepta el aviso que sale en la pantalla del telefono.
+
+Con la app corriendo: `r` recarga en caliente, `R` reinicia, `q` sale.
+
+### Contra el backend local
+
+El telefono y el PC son dos maquinas distintas: `localhost` dentro del telefono
+no es tu backend. `./run-dev.sh movil` resuelve eso solo, abriendo un tunel con
+`adb reverse` antes de arrancar la app. A mano seria:
+
+```bash
+adb reverse tcp:8080 tcp:8080
+cd frontend && flutter run --dart-define=BACKEND_BASE_URL=http://localhost:8080
+```
+
+En el **emulador** de Android no hace falta el tunel: alli el localhost del PC
+es `http://10.0.2.2:8080`.
+
+### Avisos de `flutter doctor`
+
+Dos avisos no bloquean nada de lo anterior; compilar y correr en el telefono
+funciona igual:
+
+- *cmdline-tools component is missing* y *Android license status unknown*.
+  Solo hacen falta para `flutter doctor --android-licenses`. Se arreglan
+  instalando las command-line tools desde Android Studio (SDK Manager > SDK
+  Tools > Android SDK Command-line Tools).
+- *Cannot find Chrome*: solo afecta a `flutter run -d chrome`. Si usas Chromium:
+  `export CHROME_EXECUTABLE=/usr/bin/chromium-browser`. `./run-dev.sh` no lo
+  necesita porque sirve la web con `web-server`.
 
 ## Que hace la app
 

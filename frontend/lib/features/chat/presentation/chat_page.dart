@@ -668,7 +668,7 @@ class _Composer extends StatelessWidget {
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
               decoration: InputDecoration(
-                hintText: 'Pregunta sobre cascarilla de café...',
+                hintText: 'Escribe tu pregunta...',
                 filled: true,
                 fillColor: const Color(0xFFF2F5F3),
                 border: OutlineInputBorder(

@@ -79,11 +79,16 @@ cd frontend
 flutter pub get
 flutter analyze --fatal-infos
 flutter test
-flutter run --dart-define=BACKEND_BASE_URL=http://10.0.2.2:8080   # emulador Android
+flutter run                     # contra produccion, sin configurar nada
 
-# Los dos juntos, en el navegador
-./run-web.sh
+# Backend local + la app
+./run-dev.sh                    # en el navegador
+./run-dev.sh movil              # en el telefono conectado por USB
 ```
+
+`run-dev.sh movil` hace `adb reverse tcp:8080 tcp:8080` antes de arrancar: el
+telefono no ve el `localhost` del PC. En el emulador el equivalente es
+`http://10.0.2.2:8080` y no hace falta el tunel.
 
 `backend/tool/selfcheck.dart` son asserts sueltos, sin framework de tests. Si
 agregas logica de parseo o de formato al backend, el assert va ahi.

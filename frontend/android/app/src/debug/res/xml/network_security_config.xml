@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Solo para desarrollo. Desde targetSdk 28 Android bloquea el HTTP en claro, y
+  el backend local corre sin TLS: sin esto, `./run-dev.sh movil` muere con
+  "CLEARTEXT communication to localhost not permitted".
+
+  Vive en src/debug/, asi que el APK de release no lo incluye y sigue exigiendo
+  HTTPS contra el backend de produccion.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <!-- El tunel de `adb reverse` en un telefono conectado por USB. -->
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <!-- Como el emulador de Android ve el localhost del PC. -->
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
