@@ -7,6 +7,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/services/voice.dart';
+import '../../juegos/presentation/juegos_page.dart';
 import '../data/chat_repository.dart';
 import '../domain/chat_message.dart';
 import '../domain/conversation.dart';
@@ -463,6 +464,29 @@ class _RecentChatsDrawer extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _darkGreen,
+                  side: const BorderSide(color: _accent, width: 1.2),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  _abrirJuegos(context);
+                },
+                icon: const Icon(Icons.sports_esports),
+                label: const Text(
+                  'Juegos para niños',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 22, 20, 8),
               child: Text(
@@ -621,9 +645,59 @@ class _EmptyState extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        // Aqui y no solo en el menu lateral: el menu esta escondido detras de
+        // la hamburguesa, y los padres tienen que ver los juegos apenas
+        // abren la app.
+        Material(
+          color: const Color(0xFFE7F1EA),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => _abrirJuegos(context),
+            child: const Padding(
+              padding: EdgeInsets.all(14),
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.sports_esports, color: _green, size: 32),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Juegos para aprender jugando',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: _darkGreen,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Para que los niños descubran cómo se limpia el '
+                          'agua.',
+                          style: TextStyle(fontSize: 13, color: _ink),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: _green),
+                ],
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
+}
+
+void _abrirJuegos(BuildContext context) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+        builder: (BuildContext context) => const JuegosPage()),
+  );
 }
 
 class _SuggestionChip extends StatelessWidget {

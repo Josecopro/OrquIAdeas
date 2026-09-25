@@ -23,8 +23,27 @@ rag_scripts/  Ingesta del CSV a Pinecone. NO esta conectada al backend.
 
 - La app **nunca** habla con Supabase ni con DeepSeek: solo con el backend.
 - El backend es el unico que tiene las claves.
-- `frontend/lib` va por features (`features/chat`, `features/onboarding`) con
-  `data/`, `domain/` y `presentation/` adentro. Lo transversal vive en `core/`.
+- `frontend/lib` va por features (`features/chat`, `features/onboarding`,
+  `features/juegos`) con `data/`, `domain/` y `presentation/` adentro. Lo
+  transversal vive en `core/`.
+
+### Los juegos no tocan la red
+
+`features/juegos` son cuatro juegos para ninos (filtro, horno de biochar,
+mugre y residuos). Funcionan sin internet y el backend no se entera: las reglas
+estan en `domain/reglas.dart`, en Dart puro y con tests. Las instrucciones las
+lee la misma `VoiceService` del chat, porque el jugador puede no saber leer.
+
+Todo juego donde el agua sale "limpia" muestra `avisoAgua` (hay que hervirla).
+No lo quites: un nino puede repetir el filtro en la casa.
+
+Los efectos de sonido (`core/services/sonidos.dart`, con `audioplayers`) son
+`.wav` sintetizados por `frontend/tool/sonidos.dart`: nada bajado de internet,
+sin licencias. Para cambiar uno se edita ese script y se corre
+`dart run tool/sonidos.dart` desde `frontend/`. Los efectos no le piden el foco
+de audio al telefono, para no cortar la voz ni la musica de otra app. En las
+pruebas van apagados con `Sonidos.activos = false`: el plugin no se deja
+simular por canal como la voz.
 
 ### La cuenta es el dispositivo
 

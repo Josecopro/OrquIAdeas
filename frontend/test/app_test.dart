@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -8,10 +11,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:orquiadeas/core/network/api_client.dart';
 import 'package:orquiadeas/core/services/ai_service.dart';
 import 'package:orquiadeas/core/services/session.dart';
+import 'package:orquiadeas/core/services/sonidos.dart';
 import 'package:orquiadeas/core/services/voice.dart';
 import 'package:orquiadeas/features/chat/data/chat_repository.dart';
 import 'package:orquiadeas/features/chat/domain/chat_message.dart';
 import 'package:orquiadeas/features/chat/domain/conversation.dart';
+import 'package:orquiadeas/features/juegos/domain/reglas.dart';
+import 'package:orquiadeas/features/juegos/presentation/juegos_page.dart';
 
 /// Repositorio con el backend simulado. Ejercita el camino real:
 /// ApiClient -> AiService -> ChatRepository.
@@ -229,5 +235,144 @@ Necesitas *cascarilla* seca y un balde.
     expect(leido, contains('Corre esto:'));
     expect(leido, contains('Y listo.'));
     expect(leido, isNot(contains('flutter run')));
+  });
+
+  test('el filtro en orden deja el agua clara y al reves la deja turbia', () {
+    expect(claridad(Capa.values), 1.0);
+    expect(claridad(Capa.values.reversed.toList()), 0.0);
+    expect(estrellas(claridad(Capa.values)), 3);
+  });
+
+  test('el horno sin tapar se vuelve ceniza y tapado se vuelve carbon', () {
+    const paso = 1 / 60;
+
+    final solo = Horno(azar: Random(1));
+    while (solo.estado == EstadoHorno.cocinando) {
+      solo.avanzar(paso);
+    }
+    expect(solo.estado, EstadoHorno.ceniza);
+
+    // Un toque por segundo: lo que se le puede pedir a un nino de 4 anos.
+    final cuidado = Horno(azar: Random(1));
+    var reloj = 0.0;
+    while (cuidado.estado == EstadoHorno.cocinando) {
+      cuidado.avanzar(paso);
+      reloj += paso;
+      if (reloj >= 1) {
+        reloj = 0;
+        cuidado.tapar();
+      }
+    }
+    expect(cuidado.estado, EstadoHorno.carbon);
+  });
+
+  test('la mugre tocada se atrapa y la que nadie toca se escapa', () {
+    const pantalla = Size(360, 500);
+    final juego = Mugre(azar: Random(1))..avanzar(0.5);
+    final mancha = juego.manchas.single;
+    final donde = Offset(mancha.x * pantalla.width, mancha.y * pantalla.height);
+
+    expect(juego.atrapar(donde + const Offset(100, 100), pantalla), isFalse);
+    expect(juego.atrapar(donde + const Offset(10, 10), pantalla), isTrue);
+    expect(juego.atrapadas, 1);
+    expect(juego.manchas, isEmpty);
+
+    for (var i = 0; i < 1000; i++) {
+      juego.avanzar(0.01);
+    }
+    expect(juego.escapadas, greaterThan(0));
+  });
+
+  group('juegos en un telefono de 360 x 640', () {
+    const tts = MethodChannel('flutter_tts');
+
+    setUp(() {
+      // El reproductor de audio no se deja simular por canal como la voz: un
+      // canal de eventos sin telefono tumba la prueba.
+      Sonidos.activos = false;
+      // En la prueba no hay motor de voz: se le contesta cualquier cosa.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(tts, (MethodCall _) async => 1);
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(tts, null);
+    });
+
+    Future<void> abrirMenu(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const MaterialApp(home: JuegosPage()));
+    }
+
+    testWidgets('los cuatro abren y arrancan sin desbordarse',
+        (WidgetTester tester) async {
+      await abrirMenu(tester);
+
+      for (final juego in <String>[
+        'Arma tu filtro',
+        'Horno de biochar',
+        'Atrapa la mugre',
+        '¿A dónde va?',
+      ]) {
+        await tester.ensureVisible(find.text(juego));
+        await tester.tap(find.text(juego));
+        await tester.pumpAndSettle();
+        for (final arrancar in <String>['Prender el horno', 'Empezar']) {
+          if (find.text(arrancar).evaluate().isNotEmpty) {
+            await tester.tap(find.text(arrancar));
+          }
+        }
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('el horno sin tapar termina en ceniza y muestra el resultado',
+        (WidgetTester tester) async {
+      // Es el camino del ticker a la hoja, el mismo de Atrapa la mugre.
+      await abrirMenu(tester);
+      await tester.tap(find.text('Horno de biochar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Prender el horno'));
+
+      for (var i = 0; i < 100; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('¡Se volvió ceniza!'), findsOneWidget);
+      await tester.tap(find.text('Jugar otra vez'));
+      await tester.pumpAndSettle();
+      expect(find.text('Prender el horno'), findsOneWidget);
+    });
+
+    testWidgets('el filtro bien armado da agua clara y el aviso de hervirla',
+        (WidgetTester tester) async {
+      await abrirMenu(tester);
+      await tester.tap(find.text('Arma tu filtro'));
+      await tester.pumpAndSettle();
+
+      for (final capa in <String>['Tela', 'Carbón', 'Arena', 'Piedras']) {
+        await tester.tap(find.text(capa));
+        await tester.pump();
+      }
+      await tester.tap(find.text('Echar agua'));
+      await tester.pumpAndSettle();
+      // El vaso se deja ver un rato antes de que la hoja lo tape.
+      expect(find.text('¡Agua clara!'), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(find.text('¡Agua clara!'), findsOneWidget);
+      expect(find.text(avisoAgua), findsOneWidget);
+
+      await tester.tap(find.text('Otros juegos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Arma tu filtro'), findsOneWidget);
+    });
   });
 }
