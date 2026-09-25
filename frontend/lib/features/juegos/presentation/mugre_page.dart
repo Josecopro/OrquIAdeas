@@ -25,13 +25,21 @@ class MugrePage extends StatefulWidget {
 
 class _MugrePageState extends State<MugrePage>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_tick);
+  // Se crea en initState y no perezoso: si la pantalla se cierra sin
+  // haberlo usado, crearlo en dispose es ilegal.
+  late final Ticker _ticker;
   Mugre _juego = Mugre();
   Duration _antes = Duration.zero;
 
   /// Arranca con un boton por lo mismo que el horno: mientras suena la
   /// instruccion, la mugre ya estaria cayendo.
   bool _empezado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick);
+  }
 
   @override
   void dispose() {

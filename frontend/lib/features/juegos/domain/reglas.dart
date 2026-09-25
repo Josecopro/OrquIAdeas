@@ -9,24 +9,6 @@ int estrellas(double fraccion) => fraccion >= 0.8
         ? 2
         : 1;
 
-// --- Arma tu filtro ---------------------------------------------------------
-
-/// Las capas del filtro casero. El orden del enum es el orden correcto de
-/// abajo hacia arriba: el agua entra por arriba y lo grueso se ataja primero.
-enum Capa { tela, carbon, arena, piedras }
-
-/// Que tan clara sale el agua, de 0 a 1: la fraccion de capas que quedaron en
-/// su puesto.
-double claridad(List<Capa> deAbajoArriba) {
-  var bien = 0;
-  for (var i = 0; i < deAbajoArriba.length; i++) {
-    if (deAbajoArriba[i].index == i) {
-      bien++;
-    }
-  }
-  return bien / Capa.values.length;
-}
-
 // --- Horno de biochar -------------------------------------------------------
 
 enum EstadoHorno { cocinando, carbon, ceniza }

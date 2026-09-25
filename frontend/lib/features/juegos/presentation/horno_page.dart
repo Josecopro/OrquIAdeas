@@ -23,13 +23,21 @@ class HornoPage extends StatefulWidget {
 
 class _HornoPageState extends State<HornoPage>
     with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_tick);
+  // Se crea en initState y no perezoso: si la pantalla se cierra sin
+  // haberlo usado, crearlo en dispose es ilegal.
+  late final Ticker _ticker;
   Horno _horno = Horno();
   Duration _antes = Duration.zero;
 
   /// El horno no arranca solo: mientras suena la instruccion el aire ya
   /// estaria subiendo, y el nino perderia antes de entender el juego.
   bool _prendido = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick);
+  }
 
   @override
   void dispose() {

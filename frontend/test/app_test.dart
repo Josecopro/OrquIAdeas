@@ -16,6 +16,8 @@ import 'package:orquiadeas/core/services/voice.dart';
 import 'package:orquiadeas/features/chat/data/chat_repository.dart';
 import 'package:orquiadeas/features/chat/domain/chat_message.dart';
 import 'package:orquiadeas/features/chat/domain/conversation.dart';
+import 'package:orquiadeas/features/juegos/data/progreso_filtro.dart';
+import 'package:orquiadeas/features/juegos/domain/filtro.dart';
 import 'package:orquiadeas/features/juegos/domain/reglas.dart';
 import 'package:orquiadeas/features/juegos/presentation/juegos_page.dart';
 
@@ -237,10 +239,113 @@ Necesitas *cascarilla* seca y un balde.
     expect(leido, isNot(contains('flutter run')));
   });
 
-  test('el filtro en orden deja el agua clara y al reves la deja turbia', () {
-    expect(claridad(Capa.values), 1.0);
-    expect(claridad(Capa.values.reversed.toList()), 0.0);
-    expect(estrellas(claridad(Capa.values)), 3);
+  group('el agua bajando por el filtro', () {
+    Pieza lavada(Capa capa) => (capa: capa, lavada: true);
+    List<Evento> eventos(List<Pieza> filtro) =>
+        recorrido(filtro).pasos.map((Paso p) => p.evento).toList();
+
+    test('en orden todo se ataja y el agua sale limpia', () {
+      expect(eventos(filtroCorrecto), <Evento>[
+        Evento.atajaHojas,
+        Evento.atajaBarro,
+        Evento.atrapaColor,
+        Evento.atajaPolvo,
+      ]);
+      expect(recorrido(filtroCorrecto).sale.limpia, isTrue);
+    });
+
+    test('de los 24 ordenes posibles, solo uno deja el agua limpia', () {
+      List<List<Capa>> ordenes(List<Capa> quedan) => quedan.isEmpty
+          ? <List<Capa>>[<Capa>[]]
+          : <List<Capa>>[
+              for (final capa in quedan)
+                for (final resto
+                    in ordenes(quedan.where((Capa c) => c != capa).toList()))
+                  <Capa>[capa, ...resto],
+            ];
+      final limpios = ordenes(Capa.values)
+          .where(
+              (List<Capa> o) => recorrido(o.map(lavada).toList()).sale.limpia)
+          .toList();
+      expect(limpios, <List<Capa>>[Capa.values]);
+    });
+
+    test('sin las piedras arriba, las hojas tapan la capa de arriba', () {
+      final filtro =
+          <Capa>[Capa.piedras, Capa.tela, Capa.carbon, Capa.arena].map(lavada);
+      final r = recorrido(filtro.toList());
+      expect(r.pasos.first, (posicion: 3, evento: Evento.seTapaConHojas));
+      expect(r.sale.limpia, isFalse);
+    });
+
+    test('con el carbon encima de la arena, el barro lo tapa', () {
+      final r = recorrido(
+        <Capa>[Capa.tela, Capa.arena, Capa.carbon, Capa.piedras]
+            .map(lavada)
+            .toList(),
+      );
+      expect(r.pasos.map((Paso p) => p.evento), contains(Evento.carbonTapado));
+      expect(r.sale.color, isTrue);
+    });
+
+    test('con la tela encima del carbon, el polvito se sale', () {
+      final r = recorrido(
+        <Capa>[Capa.carbon, Capa.tela, Capa.arena, Capa.piedras]
+            .map(lavada)
+            .toList(),
+      );
+      expect(r.pasos.last.evento, Evento.salePolvo);
+      expect(r.sale.polvo, isTrue);
+    });
+
+    test('lo sin lavar ensucia el agua aunque el orden este bien', () {
+      final arenaSucia = <Pieza>[...filtroCorrecto]..[2] =
+          (capa: Capa.arena, lavada: false);
+      final carbonSucio = <Pieza>[...filtroCorrecto]..[1] =
+          (capa: Capa.carbon, lavada: false);
+      expect(eventos(arenaSucia), contains(Evento.sueltaTierra));
+      expect(recorrido(arenaSucia).sale.limpia, isFalse);
+      expect(eventos(carbonSucio), contains(Evento.sueltaPolvo));
+      expect(recorrido(carbonSucio).sale.polvo, isTrue);
+    });
+  });
+
+  test('la olla hierve a punta de toques y se lleva los microbios', () {
+    final sola = Olla()..avanzar(10);
+    expect(sola.hirviendo, isFalse);
+    expect(sola.microbios, Olla.microbiosAlEmpezar);
+
+    final olla = Olla();
+    var toques = 0;
+    while (!olla.hirviendo && toques < 40) {
+      olla
+        ..calentar()
+        ..avanzar(0.3);
+      toques++;
+    }
+    expect(olla.hirviendo, isTrue);
+    // Un nino a buen ritmo no deberia tener que tocar mas de una docena.
+    expect(toques, lessThanOrEqualTo(12));
+
+    for (var i = 0; i < 50; i++) {
+      olla.avanzar(0.1);
+    }
+    expect(olla.lista, isTrue);
+  });
+
+  test('el progreso del filtro se guarda, se lee y se borra', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    expect(await ProgresoFiltro.leer(), isNull);
+    await ProgresoFiltro.guardar(Etapa.hervir);
+    expect(await ProgresoFiltro.leer(), Etapa.hervir);
+    await ProgresoFiltro.borrar();
+    expect(await ProgresoFiltro.leer(), isNull);
+
+    // Una etapa que se renombro no rompe nada: empieza de cero.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'filtro_etapa': 'etapaQueYaNoExiste',
+    });
+    expect(await ProgresoFiltro.leer(), isNull);
   });
 
   test('el horno sin tapar se vuelve ceniza y tapado se vuelve carbon', () {
@@ -287,6 +392,7 @@ Necesitas *cascarilla* seca y un balde.
     const tts = MethodChannel('flutter_tts');
 
     setUp(() {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
       // El reproductor de audio no se deja simular por canal como la voz: un
       // canal de eventos sin telefono tumba la prueba.
       Sonidos.activos = false;
@@ -307,6 +413,67 @@ Necesitas *cascarilla* seca y un balde.
       await tester.pumpWidget(const MaterialApp(home: JuegosPage()));
     }
 
+    // Gotita no se queda quieta nunca: con ella en pantalla, pumpAndSettle no
+    // termina. Se avanza el reloj a mano.
+    Future<void> esperar(WidgetTester tester, double segundos) async {
+      for (var i = 0; i < (segundos * 10).round(); i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<bool> aparece(
+      WidgetTester tester,
+      String texto, {
+      double segundos = 20,
+    }) async {
+      for (var i = 0; i < segundos * 10; i++) {
+        if (find.text(texto).evaluate().isNotEmpty) {
+          return true;
+        }
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      return false;
+    }
+
+    /// Sale del juego y deja correr las narraciones que quedaron esperando:
+    /// un temporizador vivo al final tumba la prueba.
+    Future<void> salir(WidgetTester tester) async {
+      await tester.pageBack();
+      await esperar(tester, 6);
+    }
+
+    /// Abre "Arma tu filtro" en [etapa], como si el nino la hubiera dejado
+    /// ahi. Quieta: con "quitar animaciones", como lo tiene el telefono de
+    /// quien lo necesita.
+    Future<void> abrirFiltroEn(
+      WidgetTester tester,
+      Etapa etapa, {
+      bool quieta = true,
+    }) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'filtro_etapa': etapa.name,
+      });
+      if (quieta) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+      }
+      await abrirMenu(tester);
+      await tester.tap(find.text('Arma tu filtro'));
+      await esperar(tester, 1);
+      await tester.tap(find.text('Seguir'));
+      await esperar(tester, 3);
+    }
+
+    Future<void> tocar(WidgetTester tester, List<String> textos) async {
+      for (final texto in textos) {
+        await tester.tap(find.text(texto));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
     testWidgets('los cuatro abren y arrancan sin desbordarse',
         (WidgetTester tester) async {
       await abrirMenu(tester);
@@ -319,16 +486,173 @@ Necesitas *cascarilla* seca y un balde.
       ]) {
         await tester.ensureVisible(find.text(juego));
         await tester.tap(find.text(juego));
-        await tester.pumpAndSettle();
-        for (final arrancar in <String>['Prender el horno', 'Empezar']) {
+        await esperar(tester, 1);
+        for (final arrancar in <String>[
+          'Prender el horno',
+          'Empezar',
+          '¡Vamos!',
+        ]) {
           if (find.text(arrancar).evaluate().isNotEmpty) {
             await tester.tap(find.text(arrancar));
           }
         }
-        await tester.pump(const Duration(seconds: 1));
-        await tester.pageBack();
-        await tester.pumpAndSettle();
+        await esperar(tester, 1);
+        await salir(tester);
       }
+    });
+
+    for (final etapa in Etapa.values) {
+      testWidgets('la etapa ${etapa.name} del filtro se mueve y cabe',
+          (WidgetTester tester) async {
+        // Con animaciones: aqui corre todo el codigo de Gotita.
+        await abrirFiltroEn(tester, etapa, quieta: false);
+        for (var i = 0; i < 120; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await salir(tester);
+      });
+    }
+
+    testWidgets('armado en orden, el agua sale clara y pasa a la finca',
+        (WidgetTester tester) async {
+      await abrirFiltroEn(tester, Etapa.armar);
+      await tocar(tester, <String>['Tela', 'Carbón', 'Arena', 'Piedras']);
+      await tester.tap(find.text('Echar agua'));
+
+      expect(
+        await aparece(tester, '¡Agua clara! ¡Mírame, quedé limpiecita!'),
+        isTrue,
+      );
+      expect(await aparece(tester, 'Materiales de la finca'), isTrue);
+      expect(await ProgresoFiltro.leer(), Etapa.finca);
+      await salir(tester);
+    });
+
+    testWidgets('armado al reves, Gotita dice donde fallo y por que',
+        (WidgetTester tester) async {
+      await abrirFiltroEn(tester, Etapa.armar);
+      // El primero que se toca queda abajo: las piedras abajo, la tela arriba.
+      await tocar(tester, <String>['Piedras', 'Arena', 'Carbón', 'Tela']);
+      await tester.tap(find.text('Echar agua'));
+
+      expect(
+        await aparece(tester, '¡Oh, no! Las hojas taparon la tela.'),
+        isTrue,
+      );
+      expect(
+        await aparece(
+          tester,
+          '¡Oh, no! El barro le tapó los huequitos al carbón.',
+        ),
+        isTrue,
+      );
+      expect(
+        await aparece(
+          tester,
+          'Por eso la arena va encima del carbón: le quita el barro antes.',
+        ),
+        isTrue,
+      );
+      expect(await aparece(tester, '¡Intentémoslo otra vez!'), isTrue);
+      expect(await ProgresoFiltro.leer(), Etapa.armar);
+      await salir(tester);
+    });
+
+    testWidgets('el juego del filtro completo, de la entrada al final',
+        (WidgetTester tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await abrirMenu(tester);
+      await tester.tap(find.text('Arma tu filtro'));
+      await esperar(tester, 1);
+      await tester.tap(find.text('¡Vamos!'));
+      await esperar(tester, 3);
+
+      // 1. La lupa.
+      for (final capa in <String>['Piedras', 'Arena', 'Carbón', 'Tela']) {
+        await tester.tap(find.text(capa));
+        await esperar(tester, 4);
+      }
+      await esperar(tester, 3);
+      await tester.tap(find.text('Siguiente'));
+      await esperar(tester, 4);
+
+      // 2. ¿Quien la atrapa?
+      expect(find.text('Hojas'), findsOneWidget);
+      for (final capa in <String>[
+        'Piedras',
+        'Piedras',
+        'Arena',
+        'Carbón',
+        'Carbón',
+        'Tela',
+      ]) {
+        await tester.tap(find.text(capa));
+        await esperar(tester, 5);
+      }
+
+      // 3. Armar.
+      expect(await aparece(tester, 'Arma el filtro'), isTrue);
+      await esperar(tester, 2);
+      await tocar(tester, <String>['Tela', 'Carbón', 'Arena', 'Piedras']);
+      await tester.tap(find.text('Echar agua'));
+
+      // 4. La finca: solo lo lavado.
+      expect(await aparece(tester, 'Materiales de la finca', segundos: 40),
+          isTrue);
+      await esperar(tester, 2);
+      await tocar(
+        tester,
+        <String>['Tela', 'Carbón lavado', 'Arena lavada', 'Piedras'],
+      );
+      await tester.tap(find.text('Echar agua'));
+
+      // 5. Hervir.
+      expect(await aparece(tester, 'Hervir', segundos: 40), isTrue);
+      await esperar(tester, 2);
+      await tester.tap(find.text('No, primero hay que hervirla'));
+      expect(
+        await aparece(tester, 'Toca el fuego para calentar la olla.'),
+        isTrue,
+      );
+      // Hasta que hierve: ahi el boton cambia a "¡Hirviendo!".
+      for (var i = 0;
+          i < 20 && find.text('Avivar el fuego').evaluate().isNotEmpty;
+          i++) {
+        await tester.tap(find.text('Avivar el fuego'));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.text('¡Hirviendo!'), findsOneWidget);
+
+      // 6. Filtro sucio: la capa del problema, y despues arreglarla.
+      expect(await aparece(tester, 'Filtro sucio', segundos: 40), isTrue);
+      for (final (capa, toques) in <(String, int)>[
+        ('Piedras', 5),
+        ('Carbón', 3),
+        ('Tela', 3),
+      ]) {
+        await esperar(tester, 6);
+        await tester.tap(find.text(capa));
+        await esperar(tester, 5);
+        for (var i = 0; i < toques; i++) {
+          await tester.tap(find.text(capa));
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        await esperar(tester, 4);
+      }
+
+      expect(
+        await aparece(tester, '¡Eres experto en filtros!', segundos: 20),
+        isTrue,
+      );
+      expect(find.text(avisoAgua), findsOneWidget);
+      expect(await ProgresoFiltro.leer(), isNull);
+
+      await tester.tap(find.text('Otros juegos'));
+      await esperar(tester, 6);
+      expect(find.text('Arma tu filtro'), findsOneWidget);
     });
 
     testWidgets('el horno sin tapar termina en ceniza y muestra el resultado',
@@ -348,31 +672,6 @@ Necesitas *cascarilla* seca y un balde.
       await tester.tap(find.text('Jugar otra vez'));
       await tester.pumpAndSettle();
       expect(find.text('Prender el horno'), findsOneWidget);
-    });
-
-    testWidgets('el filtro bien armado da agua clara y el aviso de hervirla',
-        (WidgetTester tester) async {
-      await abrirMenu(tester);
-      await tester.tap(find.text('Arma tu filtro'));
-      await tester.pumpAndSettle();
-
-      for (final capa in <String>['Tela', 'Carbón', 'Arena', 'Piedras']) {
-        await tester.tap(find.text(capa));
-        await tester.pump();
-      }
-      await tester.tap(find.text('Echar agua'));
-      await tester.pumpAndSettle();
-      // El vaso se deja ver un rato antes de que la hoja lo tape.
-      expect(find.text('¡Agua clara!'), findsNothing);
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pumpAndSettle();
-
-      expect(find.text('¡Agua clara!'), findsOneWidget);
-      expect(find.text(avisoAgua), findsOneWidget);
-
-      await tester.tap(find.text('Otros juegos'));
-      await tester.pumpAndSettle();
-      expect(find.text('Arma tu filtro'), findsOneWidget);
     });
   });
 }

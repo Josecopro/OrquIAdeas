@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/sonidos.dart';
 import '../../../core/services/voice.dart';
-import 'filtro_page.dart';
+import 'filtro/filtro_page.dart';
 import 'horno_page.dart';
 import 'mugre_page.dart';
 import 'residuos_page.dart';
@@ -70,7 +70,7 @@ class _JuegosPageState extends State<JuegosPage> {
           const SizedBox(height: 16),
           _TarjetaJuego(
             titulo: 'Arma tu filtro',
-            descripcion: 'Limpia el agua con capas.',
+            descripcion: 'Ayuda a Gotita a limpiarse.',
             icono: Icons.water_drop,
             color: const Color(0xFF3B7EA1),
             onTap: () => _abrir((VoiceService voz) => FiltroPage(voz: voz)),
@@ -180,6 +180,7 @@ class PantallaDeJuego extends StatefulWidget {
     required this.instruccion,
     required this.voz,
     required this.child,
+    this.leerAlEntrar = true,
   });
 
   final String titulo;
@@ -189,6 +190,10 @@ class PantallaDeJuego extends StatefulWidget {
   final VoiceService voz;
   final Widget child;
 
+  /// Falso cuando el juego decide que decir al entrar despues de cargar algo:
+  /// si no, las dos lecturas se pisarian.
+  final bool leerAlEntrar;
+
   @override
   State<PantallaDeJuego> createState() => _PantallaDeJuegoState();
 }
@@ -197,7 +202,9 @@ class _PantallaDeJuegoState extends State<PantallaDeJuego> {
   @override
   void initState() {
     super.initState();
-    unawaited(widget.voz.leer(widget.instruccion));
+    if (widget.leerAlEntrar) {
+      unawaited(widget.voz.leer(widget.instruccion));
+    }
   }
 
   @override

@@ -31,8 +31,18 @@ rag_scripts/  Ingesta del CSV a Pinecone. NO esta conectada al backend.
 
 `features/juegos` son cuatro juegos para ninos (filtro, horno de biochar,
 mugre y residuos). Funcionan sin internet y el backend no se entera: las reglas
-estan en `domain/reglas.dart`, en Dart puro y con tests. Las instrucciones las
-lee la misma `VoiceService` del chat, porque el jugador puede no saber leer.
+estan en `domain/`, en Dart puro y con tests. Las instrucciones las lee la
+misma `VoiceService` del chat, porque el jugador puede no saber leer.
+
+"Arma tu filtro" (`presentation/filtro/`) dura unos cinco minutos en seis
+etapas, guiadas por Gotita, una gota animada en `gotita.dart`. El por que de
+cada capa sale de `recorrido()` en `domain/filtro.dart`: cambiar ese modelo
+cambia lo que Gotita explica. La etapa en curso se guarda en
+`shared_preferences` (`filtro_etapa`) para seguir donde se iba.
+
+Gotita nunca se queda quieta, asi que con ella en pantalla `pumpAndSettle` no
+termina: las pruebas avanzan el reloj a mano, o prenden "quitar animaciones"
+con `FakeAccessibilityFeatures(disableAnimations: true)`.
 
 Todo juego donde el agua sale "limpia" muestra `avisoAgua` (hay que hervirla).
 No lo quites: un nino puede repetir el filtro en la casa.
