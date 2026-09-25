@@ -7,6 +7,7 @@ import '../../../core/services/sonidos.dart';
 import '../../../core/services/voice.dart';
 import '../domain/reglas.dart';
 import 'juegos_page.dart';
+import 'zona_de_toque.dart';
 
 const Color _cascarilla = Color(0xFFC89B5E);
 const Color _carbon = Color(0xFF1E1B18);
@@ -106,73 +107,75 @@ class _HornoPageState extends State<HornoPage>
     return PantallaDeJuego(
       titulo: 'Horno de biochar',
       instruccion: 'Vamos a volver carbón la cascarilla. Prende el horno y '
-          'toca la tapa muchas veces para que no entre aire. Si la barra '
+          'toca la pantalla muchas veces para que no entre aire. Si la barra '
           'del aire llega arriba, la cascarilla se quema y queda ceniza.',
       voz: widget.voz,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          children: <Widget>[
-            const Text(
-              'Toca la tapa para que no entre aire.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: tinta,
+      // Con el horno prendido, toda la pantalla tapa: un nino que falla el
+      // boton por un dedo no deberia quemar la cascarilla.
+      child: ZonaDeToque(
+        activa: _prendido && _horno.estado == EstadoHorno.cocinando,
+        estilo: EstiloToque.estrellas,
+        alTocar: _tapar,
+        etiqueta: 'Tapar el horno',
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            children: <Widget>[
+              const Text(
+                'Toca la pantalla para que no entre aire.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: tinta,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: Row(
+              const SizedBox(height: 12),
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    Expanded(child: _dibujoHorno()),
+                    const SizedBox(width: 12),
+                    _medidorAire(),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
                 children: <Widget>[
+                  const Text(
+                    'Carbón',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: tinta),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (_) => _tapar(),
-                      child: _dibujoHorno(),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: _horno.progreso,
+                        minHeight: 14,
+                        color: _carbon,
+                        backgroundColor: const Color(0xFFE4DFD0),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  _medidorAire(),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: <Widget>[
-                const Text(
-                  'Carbón',
-                  style: TextStyle(fontWeight: FontWeight.w800, color: tinta),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: _horno.progreso,
-                      minHeight: 14,
-                      color: _carbon,
-                      backgroundColor: const Color(0xFFE4DFD0),
+              const SizedBox(height: 12),
+              _prendido
+                  ? BotonJuego(
+                      texto: '¡Toca en cualquier parte!',
+                      icono: Icons.touch_app,
+                      onPressed: _tapar,
+                    )
+                  : BotonJuego(
+                      texto: 'Prender el horno',
+                      icono: Icons.local_fire_department,
+                      color: acento,
+                      onPressed: _prender,
                     ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _prendido
-                ? BotonJuego(
-                    texto: 'Tapar',
-                    icono: Icons.touch_app,
-                    onPressed: _tapar,
-                  )
-                : BotonJuego(
-                    texto: 'Prender el horno',
-                    icono: Icons.local_fire_department,
-                    color: acento,
-                    onPressed: _prender,
-                  ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/services/sonidos.dart';
 import '../../domain/filtro.dart';
 import '../juegos_page.dart';
+import '../zona_de_toque.dart';
 import 'botella.dart';
 import 'filtro_page.dart';
 import 'gotita.dart';
@@ -11,6 +12,8 @@ typedef _Problema = ({
   Capa capa,
   Adorno huella,
   int toques,
+  EstiloToque estilo,
+  String etiqueta,
   String sintoma,
   String pista,
   String arreglo,
@@ -24,10 +27,13 @@ const List<_Problema> _problemas = <_Problema>[
     capa: Capa.piedras,
     huella: Adorno.hojas,
     toques: 5,
+    // Lavar hace burbujas de jabon; lo nuevo, chispas.
+    estilo: EstiloToque.burbujas,
+    etiqueta: 'Lavar las piedras',
     sintoma: '¡El agua sale muy despacito! ¿Qué capa se tapó? Tócala.',
     pista: 'Mmm, no. Pista: ¿qué capa ataja las hojas?',
-    arreglo: 'Hay que sacar las hojas y lavar las piedras. ¡Tócalas para '
-        'lavarlas!',
+    arreglo: 'Hay que sacar las hojas y lavar las piedras. ¡Toca la pantalla '
+        'para lavarlas!',
     leccion: 'Las hojas se acumulan arriba. Cuando el agua salga despacio, se '
         'lavan las piedras.',
   ),
@@ -35,10 +41,13 @@ const List<_Problema> _problemas = <_Problema>[
     capa: Capa.carbon,
     huella: Adorno.lleno,
     toques: 3,
+    estilo: EstiloToque.estrellas,
+    etiqueta: 'Cambiar el carbón',
     sintoma: '¡El agua sale amarillita y huele feo! ¿Qué capa ya no atrapa? '
         'Tócala.',
     pista: 'Mmm, no. Pista: ¿qué capa atrapa el mal olor?',
-    arreglo: 'El carbón se llenó de mugre. ¡Tócalo para cambiarlo por nuevo!',
+    arreglo: 'El carbón se llenó de mugre. ¡Toca la pantalla para cambiarlo '
+        'por nuevo!',
     leccion: 'El carbón se llena y deja de atrapar. Hay que cambiarlo: ¡se '
         'hace con cascarilla en el horno!',
   ),
@@ -46,9 +55,12 @@ const List<_Problema> _problemas = <_Problema>[
     capa: Capa.tela,
     huella: Adorno.rota,
     toques: 3,
+    estilo: EstiloToque.estrellas,
+    etiqueta: 'Cambiar la tela',
     sintoma: '¡Salen puntitos negros! ¿Qué capa se rompió? Tócala.',
     pista: 'Mmm, no. Pista: ¿qué capa ataja el polvito negro?',
-    arreglo: 'La tela se rompió. ¡Tócala para cambiarla por una nueva!',
+    arreglo: 'La tela se rompió. ¡Toca la pantalla para cambiarla por una '
+        'nueva!',
     leccion: 'Una tela rota deja pasar el polvito del carbón. Por eso se '
         'cambia.',
   ),
@@ -124,20 +136,33 @@ class _EtapaSucioState extends State<EtapaSucio> {
         }
         Sonidos.tocar(Sonido.acierto);
         setState(() => _fase = _Fase.arreglando);
+        guia.toqueEnPantalla(
+          (
+            estilo: _problema.estilo,
+            alTocar: _arreglarUnPoco,
+            etiqueta: _problema.etiqueta,
+          ),
+        );
         await guia.narrar(
           _problema.arreglo,
           animo: Animo.normal,
           reaccion: Reaccion.salto,
         );
       case _Fase.arreglando:
-        if (capa != _problema.capa || _toques >= _problema.toques) {
-          return;
-        }
-        Sonidos.tocar(Sonido.toque);
-        setState(() => _toques++);
-        if (_toques == _problema.toques) {
-          await _arreglar();
-        }
+        // Aqui cuenta toda la pantalla (_arreglarUnPoco), no la capa.
+        return;
+    }
+  }
+
+  void _arreglarUnPoco() {
+    if (_fase != _Fase.arreglando || _toques >= _problema.toques) {
+      return;
+    }
+    Sonidos.tocar(Sonido.toque);
+    setState(() => _toques++);
+    if (_toques == _problema.toques) {
+      widget.guia.toqueEnPantalla(null);
+      _arreglar();
     }
   }
 

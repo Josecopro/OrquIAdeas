@@ -8,6 +8,7 @@ import '../../data/progreso_filtro.dart';
 import '../../domain/filtro.dart';
 import '../../domain/reglas.dart';
 import '../juegos_page.dart';
+import '../zona_de_toque.dart';
 import 'etapa_armar.dart';
 import 'etapa_conocer.dart';
 import 'etapa_hervir.dart';
@@ -29,13 +30,29 @@ typedef MoverGotita = void Function({
   Offset? mirar,
 });
 
-/// Lo que una etapa puede hacer: hablar por boca de Gotita, cambiarla, y
-/// avisar que termino.
+/// Una parte de "toca muchas veces": que hace cada toque y como se ve.
+typedef ModoToque = ({
+  EstiloToque estilo,
+  VoidCallback alTocar,
+  String etiqueta,
+});
+
+/// Lo que una etapa puede hacer: hablar por boca de Gotita, cambiarla,
+/// volver toda la pantalla un boton, y avisar que termino.
 class Guia {
-  const Guia({required this.narrar, required this.gotita, required this.listo});
+  const Guia({
+    required this.narrar,
+    required this.gotita,
+    required this.toqueEnPantalla,
+    required this.listo,
+  });
 
   final Narrar narrar;
   final MoverGotita gotita;
+
+  /// Con un modo, un toque en cualquier parte de la pantalla cuenta; nulo lo
+  /// apaga.
+  final void Function(ModoToque? modo) toqueEnPantalla;
   final void Function(int errores) listo;
 }
 
@@ -86,10 +103,12 @@ class _FiltroPageState extends State<FiltroPage> {
 
   int _errores = 0;
   int _confeti = 0;
+  ModoToque? _modoToque;
 
   late final Guia _guia = Guia(
     narrar: _narrar,
     gotita: _moverGotita,
+    toqueEnPantalla: _toqueEnPantalla,
     listo: _listo,
   );
 
@@ -175,8 +194,16 @@ class _FiltroPageState extends State<FiltroPage> {
     });
   }
 
+  void _toqueEnPantalla(ModoToque? modo) {
+    if (mounted) {
+      setState(() => _modoToque = modo);
+    }
+  }
+
   void _entrar(Etapa etapa) {
     setState(() {
+      // Ninguna etapa deja la pantalla tocable a la siguiente.
+      _modoToque = null;
       _etapa = etapa;
       _barro = _barroAlEntrar(etapa);
       _microbios = 0;
@@ -211,6 +238,7 @@ class _FiltroPageState extends State<FiltroPage> {
     setState(() {
       _terminado = true;
       _etapa = null;
+      _modoToque = null;
       _confeti++;
     });
     _moverGotita(
@@ -261,11 +289,22 @@ class _FiltroPageState extends State<FiltroPage> {
                 ? const SizedBox.shrink()
                 : etapa == null
                     ? _portada()
-                    : _enEtapa(etapa),
+                    : _zona(_enEtapa(etapa)),
           ),
           Positioned.fill(child: Confeti(vez: _confeti)),
         ],
       ),
+    );
+  }
+
+  Widget _zona(Widget hijo) {
+    final modo = _modoToque;
+    return ZonaDeToque(
+      activa: modo != null,
+      estilo: modo?.estilo ?? EstiloToque.estrellas,
+      alTocar: modo?.alTocar ?? () {},
+      etiqueta: modo?.etiqueta ?? '',
+      child: hijo,
     );
   }
 

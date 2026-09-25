@@ -20,6 +20,7 @@ import 'package:orquiadeas/features/juegos/data/progreso_filtro.dart';
 import 'package:orquiadeas/features/juegos/domain/filtro.dart';
 import 'package:orquiadeas/features/juegos/domain/reglas.dart';
 import 'package:orquiadeas/features/juegos/presentation/juegos_page.dart';
+import 'package:orquiadeas/features/juegos/presentation/zona_de_toque.dart';
 
 /// Repositorio con el backend simulado. Ejercita el camino real:
 /// ApiClient -> AiService -> ChatRepository.
@@ -388,6 +389,84 @@ Necesitas *cascarilla* seca y un balde.
     expect(juego.escapadas, greaterThan(0));
   });
 
+  group('tocar en cualquier parte', () {
+    Widget zona({
+      required bool activa,
+      required VoidCallback alTocar,
+      required VoidCallback alBoton,
+    }) =>
+        MaterialApp(
+          home: Scaffold(
+            body: ZonaDeToque(
+              activa: activa,
+              estilo: EstiloToque.fuego,
+              alTocar: alTocar,
+              etiqueta: 'Avivar el fuego',
+              child: Center(
+                child: ElevatedButton(
+                  onPressed: alBoton,
+                  child: const Text('Boton'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    Future<void> telefono(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    testWidgets('prendida, cuenta cada toque y cada dedo',
+        (WidgetTester tester) async {
+      await telefono(tester);
+      var toques = 0;
+      var boton = 0;
+      await tester.pumpWidget(
+        zona(activa: true, alTocar: () => toques++, alBoton: () => boton++),
+      );
+
+      for (final punto in <Offset>[
+        const Offset(10, 10),
+        const Offset(350, 630),
+        const Offset(180, 320),
+      ]) {
+        await tester.tapAt(punto);
+        await tester.pump();
+      }
+      expect(toques, 3);
+
+      // Dos dedos a la vez: los ninos machacan con varios.
+      final uno = await tester.startGesture(const Offset(50, 50), pointer: 7);
+      final dos = await tester.startGesture(const Offset(300, 500), pointer: 8);
+      await uno.up();
+      await dos.up();
+      expect(toques, 5);
+
+      // Encima del boton cuenta una vez, y el boton no se entera.
+      await tester.tap(find.text('Boton'), warnIfMissed: false);
+      expect(toques, 6);
+      expect(boton, 0);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('apagada no se mete: el boton de adentro funciona',
+        (WidgetTester tester) async {
+      await telefono(tester);
+      var toques = 0;
+      var boton = 0;
+      await tester.pumpWidget(
+        zona(activa: false, alTocar: () => toques++, alBoton: () => boton++),
+      );
+
+      await tester.tap(find.text('Boton'));
+      await tester.tapAt(const Offset(10, 10));
+      expect(boton, 1);
+      expect(toques, 0);
+    });
+  });
+
   group('juegos en un telefono de 360 x 640', () {
     const tts = MethodChannel('flutter_tts');
 
@@ -466,6 +545,13 @@ Necesitas *cascarilla* seca y un balde.
       await tester.tap(find.text('Seguir'));
       await esperar(tester, 3);
     }
+
+    /// Lejos de cualquier boton: una esquina arriba, otra abajo, el medio.
+    const cualquierParte = <Offset>[
+      Offset(40, 150),
+      Offset(320, 600),
+      Offset(180, 380),
+    ];
 
     Future<void> tocar(WidgetTester tester, List<String> textos) async {
       for (final texto in textos) {
@@ -614,19 +700,23 @@ Necesitas *cascarilla* seca y un balde.
       await esperar(tester, 2);
       await tester.tap(find.text('No, primero hay que hervirla'));
       expect(
-        await aparece(tester, 'Toca el fuego para calentar la olla.'),
+        await aparece(
+          tester,
+          '¡Toca la pantalla muchas veces para avivar el fuego!',
+        ),
         isTrue,
       );
-      // Hasta que hierve: ahi el boton cambia a "¡Hirviendo!".
+      // Toques en cualquier parte de la pantalla hasta que hierve.
       for (var i = 0;
-          i < 20 && find.text('Avivar el fuego').evaluate().isNotEmpty;
+          i < 20 && find.text('¡Hirviendo!').evaluate().isEmpty;
           i++) {
-        await tester.tap(find.text('Avivar el fuego'));
+        await tester.tapAt(cualquierParte[i % cualquierParte.length]);
         await tester.pump(const Duration(milliseconds: 200));
       }
       expect(find.text('¡Hirviendo!'), findsOneWidget);
 
-      // 6. Filtro sucio: la capa del problema, y despues arreglarla.
+      // 6. Filtro sucio: tocar la capa del problema, y despues arreglarla
+      // tocando en cualquier parte.
       expect(await aparece(tester, 'Filtro sucio', segundos: 40), isTrue);
       for (final (capa, toques) in <(String, int)>[
         ('Piedras', 5),
@@ -637,7 +727,7 @@ Necesitas *cascarilla* seca y un balde.
         await tester.tap(find.text(capa));
         await esperar(tester, 5);
         for (var i = 0; i < toques; i++) {
-          await tester.tap(find.text(capa));
+          await tester.tapAt(cualquierParte[i % cualquierParte.length]);
           await tester.pump(const Duration(milliseconds: 200));
         }
         await esperar(tester, 4);
@@ -672,6 +762,27 @@ Necesitas *cascarilla* seca y un balde.
       await tester.tap(find.text('Jugar otra vez'));
       await tester.pumpAndSettle();
       expect(find.text('Prender el horno'), findsOneWidget);
+    });
+
+    testWidgets('el horno se gana tocando en cualquier parte',
+        (WidgetTester tester) async {
+      await abrirMenu(tester);
+      await tester.tap(find.text('Horno de biochar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Prender el horno'));
+
+      // Un toque cada 0.4 s, y ninguno sobre el boton.
+      for (var i = 0;
+          i < 70 && find.text('¡Carbón listo!').evaluate().isEmpty;
+          i++) {
+        await tester.tapAt(cualquierParte[i % cualquierParte.length]);
+        for (var k = 0; k < 4; k++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+      expect(find.text('¡Carbón listo!'), findsOneWidget);
+      await tester.tap(find.text('Otros juegos'));
+      await esperar(tester, 3);
     });
   });
 }

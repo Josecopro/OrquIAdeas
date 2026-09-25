@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import '../../../../core/services/sonidos.dart';
 import '../../domain/filtro.dart';
 import '../juegos_page.dart';
+import '../zona_de_toque.dart';
 import 'botella.dart';
 import 'filtro_page.dart';
 import 'gotita.dart';
@@ -99,8 +100,18 @@ class _EtapaHervirState extends State<EtapaHervir>
     setState(() => _fase = _Fase.olla);
     _antes = Duration.zero;
     _ticker.start();
-    guia.gotita(mirar: const Offset(0.5, 1));
-    await guia.narrar('Toca el fuego para calentar la olla.');
+    guia
+      ..gotita(mirar: const Offset(0.5, 1))
+      ..toqueEnPantalla(
+        (
+          estilo: EstiloToque.fuego,
+          alTocar: _avivar,
+          etiqueta: 'Avivar el fuego',
+        ),
+      );
+    await guia.narrar(
+      '¡Toca la pantalla muchas veces para avivar el fuego!',
+    );
   }
 
   void _avivar() {
@@ -126,6 +137,7 @@ class _EtapaHervirState extends State<EtapaHervir>
     _olla.avanzar(dt);
 
     if (!hervia && _olla.hirviendo) {
+      widget.guia.toqueEnPantalla(null);
       Sonidos.tocar(Sonido.agua);
       _dichoHervir = widget.guia.narrar(
         '¡Está hirviendo! Que hierva con burbujas grandes al menos un minuto.',
@@ -203,21 +215,15 @@ class _EtapaHervirState extends State<EtapaHervir>
   Widget _laOlla() {
     return Column(
       children: <Widget>[
+        // Sin detector propio: mientras calienta, toda la pantalla es el
+        // boton (ZonaDeToque, desde FiltroPage).
         Expanded(
-          child: Semantics(
-            button: true,
-            label: 'Avivar el fuego',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (_) => _avivar(),
-              child: CustomPaint(
-                size: Size.infinite,
-                painter: _PintorOlla(
-                  calor: _olla.calor,
-                  t: _t,
-                  prendido: _prendido,
-                ),
-              ),
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: _PintorOlla(
+              calor: _olla.calor,
+              t: _t,
+              prendido: _prendido,
             ),
           ),
         ),
@@ -245,8 +251,9 @@ class _EtapaHervirState extends State<EtapaHervir>
         ),
         const SizedBox(height: 10),
         BotonJuego(
-          texto: _olla.hirviendo ? '¡Hirviendo!' : 'Avivar el fuego',
-          icono: Icons.local_fire_department,
+          texto: _olla.hirviendo ? '¡Hirviendo!' : '¡Toca en cualquier parte!',
+          icono:
+              _olla.hirviendo ? Icons.local_fire_department : Icons.touch_app,
           color: acento,
           onPressed: _olla.hirviendo ? null : _avivar,
         ),

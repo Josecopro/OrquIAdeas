@@ -40,6 +40,12 @@ cada capa sale de `recorrido()` en `domain/filtro.dart`: cambiar ese modelo
 cambia lo que Gotita explica. La etapa en curso se guarda en
 `shared_preferences` (`filtro_etapa`) para seguir donde se iba.
 
+Las partes de "toca muchas veces" (la olla, lavar el filtro, tapar el horno)
+usan `ZonaDeToque` (`presentation/zona_de_toque.dart`): toda la pantalla
+cuenta, cada dedo por su lado, y donde cae el dedo salen particulas. Una etapa
+del filtro la prende con `guia.toqueEnPantalla(...)` y la apaga con `null`.
+No la uses donde el sitio del toque importa (Atrapa la mugre).
+
 Gotita nunca se queda quieta, asi que con ella en pantalla `pumpAndSettle` no
 termina: las pruebas avanzan el reloj a mano, o prenden "quitar animaciones"
 con `FakeAccessibilityFeatures(disableAnimations: true)`.

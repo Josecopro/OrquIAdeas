@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../zona_de_toque.dart';
+
 enum Animo { triste, normal, feliz, sorprendida }
 
 enum Reaccion {
@@ -1254,7 +1256,7 @@ class _Pintor extends CustomPainter {
           ..translate(p.pos.dx, p.pos.dy)
           ..rotate(t * pi / 2)
           ..scale(escala)
-          ..drawPath(_estrella(p.radio), Paint()..color = p.color)
+          ..drawPath(estrella(p.radio), Paint()..color = p.color)
           ..restore();
       case _Tipo.lagrima:
       case _Tipo.gota:
@@ -1272,21 +1274,6 @@ class _Pintor extends CustomPainter {
         canvas.drawCircle(p.pos, p.radio * (1 - t * 0.5),
             Paint()..color = p.color.withValues(alpha: 1 - t));
     }
-  }
-
-  Path _estrella(double radio) {
-    final estrella = Path();
-    for (var i = 0; i < 8; i++) {
-      final angulo = i * pi / 4 - pi / 2;
-      final largo = i.isEven ? radio : radio * 0.35;
-      final punto = Offset(cos(angulo), sin(angulo)) * largo;
-      if (i == 0) {
-        estrella.moveTo(punto.dx, punto.dy);
-      } else {
-        estrella.lineTo(punto.dx, punto.dy);
-      }
-    }
-    return estrella..close();
   }
 
   void _gotaForma(Canvas canvas, Offset centro, double radio, Color color) {
