@@ -40,6 +40,14 @@ cada capa sale de `recorrido()` en `domain/filtro.dart`: cambiar ese modelo
 cambia lo que Gotita explica. La etapa en curso se guarda en
 `shared_preferences` (`filtro_etapa`) para seguir donde se iba.
 
+El "Horno de biochar" tambien tiene a Gotita, que avisa una sola vez por
+partida. Hay tres dias (`DiaHorno` en `domain/reglas.dart`: calmo, ventoso,
+lluvia) y cada uno se abre al ganar el anterior. Cada partida ganada suma un
+saco de carbon. Las dos cosas se guardan en `shared_preferences`
+(`horno_dia`, `horno_sacos`) desde `data/progreso_horno.dart`. Las rafagas se
+anuncian `Horno.aviso` segundos antes de pegar: es lo que deja ver venir el
+viento.
+
 Las partes de "toca muchas veces" (la olla, lavar el filtro, tapar el horno)
 usan `ZonaDeToque` (`presentation/zona_de_toque.dart`): toda la pantalla
 cuenta, cada dedo por su lado, y donde cae el dedo salen particulas. Una etapa

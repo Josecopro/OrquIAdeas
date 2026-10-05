@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/sonidos.dart';
 import '../../../core/services/voice.dart';
+import '../data/progreso_horno.dart';
 import 'filtro/filtro_page.dart';
 import 'horno_page.dart';
 import 'mugre_page.dart';
@@ -31,11 +32,20 @@ class _JuegosPageState extends State<JuegosPage> {
   /// Una sola voz para todos los juegos: configurarla cuesta, y dos voces a la
   /// vez se pisarian.
   final VoiceService _voz = VoiceService();
+  int _sacos = 0;
 
   @override
   void initState() {
     super.initState();
     Sonidos.preparar();
+    unawaited(_leerSacos());
+  }
+
+  Future<void> _leerSacos() async {
+    final sacos = (await ProgresoHorno.leer()).sacos;
+    if (mounted) {
+      setState(() => _sacos = sacos);
+    }
   }
 
   @override
@@ -44,10 +54,12 @@ class _JuegosPageState extends State<JuegosPage> {
     super.dispose();
   }
 
-  void _abrir(Widget Function(VoiceService voz) juego) {
-    Navigator.of(context).push(
+  Future<void> _abrir(Widget Function(VoiceService voz) juego) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (BuildContext context) => juego(_voz)),
     );
+    // Al volver del horno puede haber un saco mas.
+    await _leerSacos();
   }
 
   @override
@@ -77,7 +89,10 @@ class _JuegosPageState extends State<JuegosPage> {
           ),
           _TarjetaJuego(
             titulo: 'Horno de biochar',
-            descripcion: 'Vuelve carbón la cascarilla.',
+            descripcion: _sacos == 0
+                ? 'Vuelve carbón la cascarilla.'
+                : 'Vuelve carbón la cascarilla. Tienes $_sacos '
+                    '${_sacos == 1 ? 'saco' : 'sacos'}.',
             icono: Icons.local_fire_department,
             color: acento,
             onTap: () => _abrir((VoiceService voz) => HornoPage(voz: voz)),

@@ -17,6 +17,7 @@ import 'package:orquiadeas/features/chat/data/chat_repository.dart';
 import 'package:orquiadeas/features/chat/domain/chat_message.dart';
 import 'package:orquiadeas/features/chat/domain/conversation.dart';
 import 'package:orquiadeas/features/juegos/data/progreso_filtro.dart';
+import 'package:orquiadeas/features/juegos/data/progreso_horno.dart';
 import 'package:orquiadeas/features/juegos/domain/filtro.dart';
 import 'package:orquiadeas/features/juegos/domain/reglas.dart';
 import 'package:orquiadeas/features/juegos/presentation/juegos_page.dart';
@@ -370,6 +371,58 @@ Necesitas *cascarilla* seca y un balde.
       }
     }
     expect(cuidado.estado, EstadoHorno.carbon);
+  });
+
+  test('la rafaga se anuncia un segundo antes de pegar', () {
+    final horno = Horno(azar: _Siempre(0));
+    horno.avanzar(0.01);
+    expect(horno.avisoRafaga, 0);
+    expect(horno.rafagas, 1);
+    final antes = horno.aire;
+
+    horno.avanzar(0.5);
+    expect(horno.avisoRafaga, closeTo(0.5, 1e-9));
+    // Solo subio lo de siempre: la rafaga todavia no llega.
+    expect(horno.aire, closeTo(antes + Horno.subida * 0.5, 1e-9));
+
+    horno.avanzar(0.5);
+    expect(horno.avisoRafaga, isNull);
+    expect(
+      horno.aire,
+      closeTo(antes + Horno.subida + DiaHorno.calmo.rafaga, 1e-9),
+    );
+  });
+
+  test('con lluvia la cascarilla tarda mas en volverse carbon', () {
+    double tarda(DiaHorno dia) {
+      // Azar que nunca trae rafagas y tapa sin parar: solo cuenta el tiempo.
+      final horno = Horno(dia: dia, azar: _Siempre(1));
+      var segundos = 0.0;
+      while (horno.estado == EstadoHorno.cocinando) {
+        horno
+          ..avanzar(0.1)
+          ..tapar();
+        segundos += 0.1;
+      }
+      expect(horno.estado, EstadoHorno.carbon);
+      return segundos;
+    }
+
+    expect(tarda(DiaHorno.lluvia), greaterThan(tarda(DiaHorno.calmo)));
+  });
+
+  test('ganar en el horno suma un saco y abre el dia siguiente', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    expect((await ProgresoHorno.leer()).desbloqueado, DiaHorno.calmo);
+
+    expect(await ProgresoHorno.ganar(DiaHorno.calmo), DiaHorno.ventoso);
+    // Ganar otra vez el mismo dia da otro saco, pero no abre nada nuevo.
+    expect(await ProgresoHorno.ganar(DiaHorno.calmo), isNull);
+    final progreso = await ProgresoHorno.leer();
+    expect(progreso.sacos, 2);
+    expect(progreso.desbloqueado, DiaHorno.ventoso);
+
+    expect(await ProgresoHorno.ganar(DiaHorno.lluvia), isNull);
   });
 
   test('la mugre tocada se atrapa y la que nadie toca se escapa', () {
@@ -750,25 +803,23 @@ Necesitas *cascarilla* seca y un balde.
       // Es el camino del ticker a la hoja, el mismo de Atrapa la mugre.
       await abrirMenu(tester);
       await tester.tap(find.text('Horno de biochar'));
-      await tester.pumpAndSettle();
+      await esperar(tester, 1);
       await tester.tap(find.text('Prender el horno'));
 
-      for (var i = 0; i < 100; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      await tester.pumpAndSettle();
-
-      expect(find.text('¡Se volvió ceniza!'), findsOneWidget);
+      expect(await aparece(tester, '¡Se volvió ceniza!'), isTrue);
+      await esperar(tester, 1);
       await tester.tap(find.text('Jugar otra vez'));
-      await tester.pumpAndSettle();
+      await esperar(tester, 1);
       expect(find.text('Prender el horno'), findsOneWidget);
+      await salir(tester);
     });
 
     testWidgets('el horno se gana tocando en cualquier parte',
         (WidgetTester tester) async {
       await abrirMenu(tester);
       await tester.tap(find.text('Horno de biochar'));
-      await tester.pumpAndSettle();
+      await esperar(tester, 1);
+      expect(find.text('Sacos de carbón: 0'), findsOneWidget);
       await tester.tap(find.text('Prender el horno'));
 
       // Un toque cada 0.4 s, y ninguno sobre el boton.
@@ -781,8 +832,29 @@ Necesitas *cascarilla* seca y un balde.
         }
       }
       expect(find.text('¡Carbón listo!'), findsOneWidget);
+      expect(find.textContaining('Desbloqueaste el día con viento'),
+          findsOneWidget);
+      await esperar(tester, 1);
       await tester.tap(find.text('Otros juegos'));
-      await esperar(tester, 3);
+      await esperar(tester, 6);
+      // De vuelta en el menu, la tarjeta ya cuenta el saco.
+      expect(find.textContaining('Tienes 1 saco.'), findsOneWidget);
     });
   });
+}
+
+/// Un azar que siempre da lo mismo: 0 trae rafaga en cada paso, 1 nunca.
+class _Siempre implements Random {
+  _Siempre(this.valor);
+
+  final double valor;
+
+  @override
+  double nextDouble() => valor;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
 }

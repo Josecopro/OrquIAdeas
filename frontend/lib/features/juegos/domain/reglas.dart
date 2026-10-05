@@ -13,41 +13,77 @@ int estrellas(double fraccion) => fraccion >= 0.8
 
 enum EstadoHorno { cocinando, carbon, ceniza }
 
+/// El dia en que se cocina. Cada uno se desbloquea al ganar el anterior.
+// ponytail: numeros a ojo para un nino de 4 a 7 anos tocando mas o menos una
+// vez por segundo. Si les queda muy dificil o muy facil, se ajustan aqui y en
+// ningun otro lado.
+enum DiaHorno {
+  calmo('Día calmo', 0.3, 0.15, 20),
+  ventoso('Día con viento', 0.5, 0.18, 22),
+  // La cascarilla mojada tarda mas en volverse carbon: hay que aguantar mas.
+  lluvia('Día de lluvia', 0.35, 0.15, 30);
+
+  const DiaHorno(
+      this.nombre, this.rafagasPorSegundo, this.rafaga, this.duracion);
+
+  final String nombre;
+  final double rafagasPorSegundo;
+  final double rafaga;
+  final double duracion;
+
+  DiaHorno? get siguiente =>
+      index + 1 < values.length ? values[index + 1] : null;
+}
+
 /// La cascarilla se cocina mientras el aire no llegue arriba. El aire sube
 /// solo, con rafagas, y cada toque a la tapa lo baja.
 class Horno {
-  Horno({Random? azar}) : _azar = azar ?? Random();
+  Horno({this.dia = DiaHorno.calmo, Random? azar}) : _azar = azar ?? Random();
 
-  // ponytail: numeros a ojo para un nino de 4 a 7 anos tocando mas o menos
-  // una vez por segundo. Si les queda muy dificil o muy facil, se ajustan
-  // aqui y en ningun otro lado.
   static const double subida = 0.12;
-  static const double rafagasPorSegundo = 0.3;
-  static const double rafaga = 0.15;
   static const double porToque = 0.2;
-  static const double duracion = 20;
 
+  /// Segundos entre que se anuncia una rafaga y que pega: lo que tiene el
+  /// nino para verla venir y tapar.
+  static const double aviso = 1;
+
+  final DiaHorno dia;
   final Random _azar;
   double aire = 0.2;
   double progreso = 0;
+  double? _llegaEn;
 
-  /// Cuantas rafagas van: la pantalla compara antes y despues de [avanzar]
-  /// para saber cuando sonar el viento.
+  /// Cuantas rafagas se han anunciado: la pantalla compara antes y despues de
+  /// [avanzar] para sonar el viento cuando se ve venir, no cuando ya pego.
   int rafagas = 0;
   EstadoHorno estado = EstadoHorno.cocinando;
+
+  /// De 0 (recien anunciada) a 1 (pegando). Nula si no viene ninguna.
+  double? get avisoRafaga {
+    final llega = _llegaEn;
+    return llega == null ? null : 1 - llega / aviso;
+  }
 
   void avanzar(double segundos) {
     if (estado != EstadoHorno.cocinando) {
       return;
     }
     aire += subida * segundos;
-    // La probabilidad escala con el paso: la dificultad no depende de si el
-    // telefono pinta a 30 o a 60 cuadros por segundo.
-    if (_azar.nextDouble() < rafagasPorSegundo * segundos) {
-      aire += rafaga;
+    final llega = _llegaEn;
+    if (llega != null) {
+      if (llega <= segundos) {
+        aire += dia.rafaga;
+        _llegaEn = null;
+      } else {
+        _llegaEn = llega - segundos;
+      }
+      // La probabilidad escala con el paso: la dificultad no depende de si el
+      // telefono pinta a 30 o a 60 cuadros por segundo.
+    } else if (_azar.nextDouble() < dia.rafagasPorSegundo * segundos) {
+      _llegaEn = aviso;
       rafagas++;
     }
-    progreso = min(1, progreso + segundos / duracion);
+    progreso = min(1, progreso + segundos / dia.duracion);
 
     if (aire >= 1) {
       aire = 1;

@@ -327,7 +327,7 @@ class _FiltroPageState extends State<FiltroPage> {
       child: Column(
         children: <Widget>[
           Expanded(child: Center(child: _gotita(170))),
-          _Burbuja(texto: _burbuja, grande: true),
+          Burbuja(texto: _burbuja, grande: true),
           const SizedBox(height: 16),
           if (!_terminado) ...<Widget>[
             if (guardada == null)
@@ -371,7 +371,7 @@ class _FiltroPageState extends State<FiltroPage> {
             children: <Widget>[
               _gotita(76),
               const SizedBox(width: 4),
-              Expanded(child: _Burbuja(texto: _burbuja)),
+              Expanded(child: Burbuja(texto: _burbuja)),
             ],
           ),
         ),
@@ -445,8 +445,8 @@ class _Progreso extends StatelessWidget {
 }
 
 /// El globo de lo que dice Gotita: el mismo texto que lee la voz.
-class _Burbuja extends StatelessWidget {
-  const _Burbuja({required this.texto, this.grande = false});
+class Burbuja extends StatelessWidget {
+  const Burbuja({super.key, required this.texto, this.grande = false});
 
   final String texto;
   final bool grande;
