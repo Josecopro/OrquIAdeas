@@ -16,7 +16,10 @@ import 'package:orquiadeas/core/services/voice.dart';
 import 'package:orquiadeas/features/chat/data/chat_repository.dart';
 import 'package:orquiadeas/features/chat/domain/chat_message.dart';
 import 'package:orquiadeas/features/chat/domain/conversation.dart';
+import 'package:orquiadeas/features/chat/presentation/chat_page.dart';
 import 'package:orquiadeas/features/juegos/data/progreso_filtro.dart';
+import 'package:orquiadeas/features/onboarding/presentation/recorrido.dart'
+    show Recorrido;
 import 'package:orquiadeas/features/juegos/data/progreso_horno.dart';
 import 'package:orquiadeas/features/juegos/domain/filtro.dart';
 import 'package:orquiadeas/features/juegos/domain/reglas.dart';
@@ -188,7 +191,8 @@ void main() {
     expect(ago(const Duration(days: 3)), 'hace 3 días');
     expect(ago(const Duration(days: 30)), '21/8/2026');
     // Un reloj adelantado no debe producir "hace -2 min".
-    expect(relativeTime(now.add(const Duration(minutes: 2)), now: now), 'ahora');
+    expect(
+        relativeTime(now.add(const Duration(minutes: 2)), now: now), 'ahora');
   });
 
   test('textoParaVoz deja el Markdown en algo que se pueda leer', () {
@@ -517,6 +521,89 @@ Necesitas *cascarilla* seca y un balde.
       await tester.tapAt(const Offset(10, 10));
       expect(boton, 1);
       expect(toques, 0);
+    });
+  });
+
+  group('guia de inicio sobre el chat', () {
+    const tts = MethodChannel('flutter_tts');
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(tts, (MethodCall _) async => 1);
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(tts, null);
+    });
+
+    Future<void> abrir(WidgetTester tester, VoidCallback alVer) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pumpWidget(
+        MaterialApp(
+          home:
+              ChatPage(deviceId: 'prueba', mostrarGuia: true, alVerGuia: alVer),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('recorre cada parte real del chat y avisa al terminar',
+        (WidgetTester tester) async {
+      var vista = 0;
+      await abrir(tester, () => vista++);
+      expect(find.text('¡Bienvenido a OrquIAdeas!'), findsOneWidget);
+
+      // Con la guia encima, el chat no se toca: el boton de enviar no
+      // recibe el toque.
+      await tester.tap(find.byIcon(Icons.send_rounded), warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('¡Bienvenido a OrquIAdeas!'), findsOneWidget);
+
+      final titulos = <String>[];
+      for (var i = 0;
+          i < 12 && find.text('¡Empezar!').evaluate().isEmpty;
+          i++) {
+        await tester.tap(find.text('Siguiente'));
+        await tester.pump();
+        await tester.pump();
+        titulos.add(
+          (tester.widget<Text>(
+            find
+                .descendant(
+                  of: find.byType(Recorrido),
+                  matching: find.byType(Text),
+                )
+                .at(0),
+          )).data!,
+        );
+      }
+      expect(titulos, contains('Nuevo: pregunta hablando'));
+      expect(titulos, contains('Nuevo: juegos para niños'));
+      expect(titulos.last, 'Escucha las respuestas');
+
+      await tester.tap(find.text('¡Empezar!'));
+      await tester.pump();
+      expect(vista, 1);
+      expect(find.byType(Recorrido), findsNothing);
+    });
+
+    testWidgets('saltar tambien cuenta como vista',
+        (WidgetTester tester) async {
+      var vista = 0;
+      await abrir(tester, () => vista++);
+      await tester.tap(find.text('Saltar'));
+      await tester.pump();
+      expect(vista, 1);
+      expect(find.byType(Recorrido), findsNothing);
     });
   });
 

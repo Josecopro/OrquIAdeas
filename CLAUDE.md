@@ -77,6 +77,18 @@ nada. La app genera un id aleatorio de 32 hex la primera vez que se abre
 la cuenta. Si el usuario borra los datos de la app, pierde sus chats: es el
 precio aceptado por no pedirle credenciales.
 
+### La guia de inicio va sobre el chat real
+
+No hay diapositivas: `features/onboarding/presentation/recorrido.dart` oscurece
+el `ChatPage` y deja iluminado, en un circulo, cada control de verdad (los
+senala con los `GlobalKey` de `_Focos` en `chat_page.dart`). Cada paso se lee
+en voz alta. Un control que no esta dibujado (sin microfono, un chat con
+mensajes) se salta solo, y uno que queda debajo del borde se trae con
+`Scrollable.ensureVisible` antes de medirlo. Sale sola la primera vez
+(`onboarding_seen`) y despues desde "Como usar la app" en el menu lateral.
+Si agregas un control nuevo que valga la pena explicar, va como un `Paso` en
+`_pasos`.
+
 ### La voz es del telefono, no del backend
 
 El dictado y la lectura en voz alta (`core/services/voice.dart`) usan el

@@ -8,6 +8,7 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/voice.dart';
 import '../../juegos/presentation/juegos_page.dart';
+import '../../onboarding/presentation/recorrido.dart';
 import '../data/chat_repository.dart';
 import '../domain/chat_message.dart';
 import '../domain/conversation.dart';
@@ -19,6 +20,17 @@ const Color _ink = Color(0xFF5C5748);
 
 /// Preguntas de ejemplo del estado vacio. El tutorial promete que se pueden
 /// tocar, asi que se mandan solas.
+/// Los controles que senala la guia de inicio.
+class _Focos {
+  final GlobalKey mic = GlobalKey();
+  final GlobalKey campo = GlobalKey();
+  final GlobalKey enviar = GlobalKey();
+  final GlobalKey ejemplo = GlobalKey();
+  final GlobalKey juegos = GlobalKey();
+  final GlobalKey menu = GlobalKey();
+  final GlobalKey nuevo = GlobalKey();
+}
+
 const List<String> _suggestions = <String>[
   '¿Cómo hago un biofiltro casero?',
   '¿Sirve el carbón activado para agua lluvia?',
@@ -26,10 +38,21 @@ const List<String> _suggestions = <String>[
 ];
 
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key, required this.deviceId});
+  const ChatPage({
+    super.key,
+    required this.deviceId,
+    this.mostrarGuia = false,
+    this.alVerGuia,
+  });
 
   /// Id del dispositivo: con el se guardan y se recuperan los chats.
   final String deviceId;
+
+  /// La guia de inicio encima del chat, la primera vez que se abre la app.
+  final bool mostrarGuia;
+
+  /// Al terminar o saltar la guia: para no volver a mostrarla sola.
+  final VoidCallback? alVerGuia;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -55,11 +78,75 @@ class _ChatPageState extends State<ChatPage> {
   bool _escuchando = false;
   int? _leyendo;
 
+  final _Focos _focos = _Focos();
+  late bool _guia = widget.mostrarGuia;
+
   @override
   void initState() {
     super.initState();
     _loadConversations();
   }
+
+  void _verGuia() {
+    _callarLoQueSuene();
+    setState(() => _guia = true);
+  }
+
+  void _terminarGuia() {
+    setState(() => _guia = false);
+    widget.alVerGuia?.call();
+  }
+
+  List<Paso> get _pasos => <Paso>[
+        const Paso(
+          titulo: '¡Bienvenido a OrquIAdeas!',
+          texto: 'Te ayudo a aprovechar la cascarilla de café. No necesitas '
+              'cuenta ni contraseña: la app te reconoce sola.',
+        ),
+        Paso(
+          foco: _focos.mic,
+          titulo: 'Nuevo: pregunta hablando',
+          texto: 'Toca el micrófono y habla. Tu pregunta se envía sola '
+              'cuando dejas de hablar.',
+        ),
+        Paso(
+          foco: _focos.campo,
+          titulo: 'O escribe',
+          texto: 'Toca aquí y escribe tu pregunta con tus propias palabras.',
+        ),
+        Paso(
+          foco: _focos.enviar,
+          titulo: 'Enviar',
+          texto: 'El botón verde envía lo que escribiste.',
+        ),
+        Paso(
+          foco: _focos.ejemplo,
+          titulo: '¿No sabes qué preguntar?',
+          texto: 'Toca un ejemplo y se pregunta solo.',
+        ),
+        Paso(
+          foco: _focos.juegos,
+          titulo: 'Nuevo: juegos para niños',
+          texto: 'Para que los niños aprendan cómo se limpia el agua. '
+              'Funcionan sin internet.',
+        ),
+        Paso(
+          foco: _focos.menu,
+          titulo: 'El menú',
+          texto: 'Aquí están tus chats guardados, los juegos y esta guía.',
+        ),
+        Paso(
+          foco: _focos.nuevo,
+          titulo: 'Nuevo chat',
+          texto: 'Empieza una conversación desde cero.',
+        ),
+        const Paso(
+          icono: Icons.volume_up_rounded,
+          titulo: 'Escucha las respuestas',
+          texto: 'Cada respuesta trae un parlante. Tócalo y te la leo en voz '
+              'alta.',
+        ),
+      ];
 
   @override
   void dispose() {
@@ -340,13 +427,39 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        _scaffold(),
+        if (_guia)
+          Positioned.fill(
+            child: Recorrido(
+              pasos: _pasos,
+              voz: _voice,
+              alTerminar: _terminarGuia,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _scaffold() {
     return Scaffold(
       appBar: AppBar(
         title: const Text('OrquIAdeas'),
         backgroundColor: _green,
         foregroundColor: Colors.white,
+        // Explicito y no el automatico: la guia lo tiene que poder senalar.
+        leading: Builder(
+          builder: (BuildContext context) => IconButton(
+            key: _focos.menu,
+            tooltip: 'Menú',
+            onPressed: () => Scaffold.of(context).openDrawer(),
+            icon: const Icon(Icons.menu),
+          ),
+        ),
         actions: <Widget>[
           IconButton(
+            key: _focos.nuevo,
             tooltip: 'Nuevo chat',
             onPressed: _isSending ? null : _startNewChat,
             icon: const Icon(Icons.add_comment_outlined),
@@ -358,6 +471,7 @@ class _ChatPageState extends State<ChatPage> {
         currentId: _conversationId,
         onNewChat: _startNewChat,
         onOpen: _openConversation,
+        onGuia: _verGuia,
       ),
       body: Container(
         decoration: const BoxDecoration(
@@ -379,6 +493,7 @@ class _ChatPageState extends State<ChatPage> {
                 onSend: _send,
                 onMic: _hayMicrofono ? _microfono : null,
                 isListening: _escuchando,
+                focos: _focos,
               ),
             ],
           ),
@@ -392,7 +507,7 @@ class _ChatPageState extends State<ChatPage> {
       return const Center(child: CircularProgressIndicator(color: _green));
     }
     if (_messages.isEmpty) {
-      return _EmptyState(onPick: _isSending ? null : _send);
+      return _EmptyState(onPick: _isSending ? null : _send, focos: _focos);
     }
 
     // Una burbuja extra mientras el modelo escribe.
@@ -424,12 +539,14 @@ class _RecentChatsDrawer extends StatelessWidget {
     required this.currentId,
     required this.onNewChat,
     required this.onOpen,
+    required this.onGuia,
   });
 
   final List<Conversation> conversations;
   final String? currentId;
   final VoidCallback onNewChat;
   final ValueChanged<Conversation> onOpen;
+  final VoidCallback onGuia;
 
   @override
   Widget build(BuildContext context) {
@@ -487,6 +604,24 @@ class _RecentChatsDrawer extends StatelessWidget {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: _ink,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  onGuia();
+                },
+                icon: const Icon(Icons.help_outline_rounded),
+                label: const Text(
+                  'Cómo usar la app',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 22, 20, 8),
               child: Text(
@@ -538,7 +673,9 @@ class _RecentChatsDrawer extends StatelessWidget {
                               fontSize: 14,
                               fontWeight:
                                   isCurrent ? FontWeight.w700 : FontWeight.w500,
-                              color: isCurrent ? _darkGreen : const Color(0xFF221E16),
+                              color: isCurrent
+                                  ? _darkGreen
+                                  : const Color(0xFF221E16),
                             ),
                           ),
                           subtitle: Text(
@@ -570,7 +707,8 @@ class _Wordmark extends StatelessWidget {
         Container(
           width: 40,
           height: 40,
-          decoration: const BoxDecoration(color: _green, shape: BoxShape.circle),
+          decoration:
+              const BoxDecoration(color: _green, shape: BoxShape.circle),
           alignment: Alignment.center,
           child: const Text(
             'IA',
@@ -602,10 +740,11 @@ class _Wordmark extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onPick});
+  const _EmptyState({required this.onPick, required this.focos});
 
   /// Nulo mientras se manda un mensaje: evita disparar dos preguntas.
   final ValueChanged<String>? onPick;
+  final _Focos focos;
 
   @override
   Widget build(BuildContext context) {
@@ -638,6 +777,7 @@ class _EmptyState extends StatelessWidget {
         const SizedBox(height: 12),
         ..._suggestions.map(
           (String suggestion) => Padding(
+            key: suggestion == _suggestions.first ? focos.ejemplo : null,
             padding: const EdgeInsets.only(bottom: 10),
             child: _SuggestionChip(
               text: suggestion,
@@ -650,6 +790,7 @@ class _EmptyState extends StatelessWidget {
         // la hamburguesa, y los padres tienen que ver los juegos apenas
         // abren la app.
         Material(
+          key: focos.juegos,
           color: const Color(0xFFE7F1EA),
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
@@ -870,7 +1011,8 @@ class _WakingUpBanner extends StatelessWidget {
       child: const Text(
         'El servidor estaba dormido y se está despertando. La primera '
         'respuesta puede tardar hasta un minuto.',
-        style: TextStyle(fontSize: 12.5, color: Color(0xFF5D3B1F), height: 1.35),
+        style:
+            TextStyle(fontSize: 12.5, color: Color(0xFF5D3B1F), height: 1.35),
       ),
     );
   }
@@ -883,6 +1025,7 @@ class _Composer extends StatelessWidget {
     required this.onSend,
     required this.onMic,
     required this.isListening,
+    required this.focos,
   });
 
   final TextEditingController controller;
@@ -893,6 +1036,7 @@ class _Composer extends StatelessWidget {
   /// el boton en vez de dejar uno muerto.
   final VoidCallback? onMic;
   final bool isListening;
+  final _Focos focos;
 
   @override
   Widget build(BuildContext context) {
@@ -907,6 +1051,7 @@ class _Composer extends StatelessWidget {
         children: <Widget>[
           if (onMic != null) ...<Widget>[
             _SquareButton(
+              key: focos.mic,
               onPressed: isSending ? null : onMic,
               // Mismo texto para el tooltip y para el lector de pantalla.
               tooltip: isListening ? 'Dejar de dictar' : 'Dictar tu pregunta',
@@ -918,6 +1063,7 @@ class _Composer extends StatelessWidget {
           ],
           Expanded(
             child: TextField(
+              key: focos.campo,
               controller: controller,
               minLines: 1,
               maxLines: 4,
@@ -938,6 +1084,7 @@ class _Composer extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           FilledButton(
+            key: focos.enviar,
             style: FilledButton.styleFrom(
               backgroundColor: _green,
               fixedSize: const Size(52, 52),
@@ -968,6 +1115,7 @@ class _Composer extends StatelessWidget {
 /// el dedo, y del mismo tamano que el boton de enviar.
 class _SquareButton extends StatelessWidget {
   const _SquareButton({
+    super.key,
     required this.onPressed,
     required this.tooltip,
     required this.background,

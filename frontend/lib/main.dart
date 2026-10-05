@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'core/services/session.dart';
 import 'features/chat/presentation/chat_page.dart';
 import 'features/onboarding/data/onboarding_prefs.dart';
-import 'features/onboarding/presentation/onboarding_page.dart';
 
 void main() {
   runApp(const OrquIAdeasApp());
@@ -71,12 +70,10 @@ class _HomeShellState extends State<HomeShell> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    if (!_seenOnboarding) {
-      return OnboardingPage(
-        onDone: () => setState(() => _seenOnboarding = true),
-      );
-    }
-
-    return ChatPage(deviceId: _deviceId);
+    return ChatPage(
+      deviceId: _deviceId,
+      mostrarGuia: !_seenOnboarding,
+      alVerGuia: OnboardingPrefs.markOnboardingSeen,
+    );
   }
 }
