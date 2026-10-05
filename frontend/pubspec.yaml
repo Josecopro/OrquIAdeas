@@ -1,7 +1,7 @@
 name: orquiadeas
 description: Asistente movil OrquIAdeas para aprovechar la cascarilla de cafe en purificacion de agua.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.15+15
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
