@@ -1,6 +1,4 @@
 # Coincide con lo que importa ingest_csv_to_pinecone.py.
-pandas
-pinecone
+# RateLimitError y el SDK tal como lo usa el script son de la 10.
+pinecone>=10,<11
 python-dotenv
-sentence-transformers
-tqdm

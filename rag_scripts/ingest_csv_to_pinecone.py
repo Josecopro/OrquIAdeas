@@ -1,92 +1,101 @@
+"""Sube los papers de papers_biochar.csv a Pinecone.
+
+El indice usa el embedding integrado multilingual-e5-large: Pinecone vectoriza
+el texto al subirlo y la pregunta al buscar. Asi el backend en Dart solo manda
+la pregunta en espanol, sin correr ningun modelo, y la empareja con resumenes
+en ingles.
+"""
+import csv
 import os
-import pandas as pd
-from pinecone import Pinecone, ServerlessSpec
-from tqdm import tqdm
-from sentence_transformers import SentenceTransformer
+import time
+from pathlib import Path
 
-# Cargar .env desde la carpeta del script
 from dotenv import load_dotenv
-load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
+from pinecone import Pinecone, RateLimitError
 
-# 1. Inicializar modelo de embeddings local
-model = SentenceTransformer('all-MiniLM-L6-v2')
+AQUI = Path(__file__).resolve().parent
+INDICE = 'biochar'
+NAMESPACE = 'papers'
+# Tope de registros por upsert cuando Pinecone genera los embeddings.
+LOTE = 96
 
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
-INDEX_NAME = "cafe"  
-PINECONE_CLOUD = os.getenv("PINECONE_CLOUD", "aws")  # Ajusta si usas otro cloud
-PINECONE_REGION = os.getenv("PINECONE_REGION", "us-east-1")  # Región gratuita por defecto
-assert PINECONE_API_KEY, "Falta PINECONE_API_KEY en .env"
-
-
-# 2. Inicializar cliente Pinecone
-pc = Pinecone(api_key=PINECONE_API_KEY)
-
-# 3. Crear el índice en Pinecone si no existe
-if INDEX_NAME not in pc.list_indexes().names():
-    print(f"Creando índice '{INDEX_NAME}' en Pinecone...")
-    pc.create_index(
-        name=INDEX_NAME,
-        dimension=384,  # all-MiniLM-L6-v2 produce vectores de 384 dimensiones
-        metric="cosine",
-        spec=ServerlessSpec(
-            cloud=PINECONE_CLOUD,
-            region=PINECONE_REGION
-        )
-    )
-else:
-    print(f"Índice '{INDEX_NAME}' ya existe.")
-
-# 4. Conectar al índice
-index = pc.Index(INDEX_NAME)
-
-# 5. Leer el CSV
-csv_path = "adsorcion_carbono_db.csv"  # Cambia si tu archivo tiene otro nombre
-df = pd.read_csv(csv_path)
-
-# 6. Función para obtener embedding de un texto
-def get_embedding(text):
-    return model.encode(text).tolist()
-
-# Función para asegurar que el ID es ASCII
-import unicodedata
-def make_ascii_id(text):
-    # Convierte a string, elimina acentos y caracteres no ASCII
-    return unicodedata.normalize('NFKD', str(text)).encode('ascii', 'ignore').decode('ascii')
-
-# 7. Subir los datos a Pinecone
-batch_size = 32
-vectors = []
+TEXTO = ('doi', 'titulo', 'revista', 'biomasa', 'acceso_abierto', 'licencia', 'url_pdf', 'proceso')
+# Columnas con varios valores separados por '|': van como lista para poder filtrar.
+LISTAS = ('categorias', 'contaminantes', 'activacion', 'temperaturas_c')
 
 
-print("Generando embeddings y subiendo a Pinecone...")
-total_uploaded = 0
-for i, row in tqdm(df.iterrows(), total=len(df)):
-    try:
-        text = str(row.to_dict())
-        meta = {k: ("" if pd.isna(v) else v) for k, v in row.to_dict().items()}
-        vector_id = make_ascii_id(f"id-{i}")
-        vectors.append((vector_id, get_embedding(text), meta))
-    except Exception as e:
-        print(f"[ERROR] Fila {i} no procesada: {e}")
-    # Subir en lotes
-    if len(vectors) == batch_size or i == len(df) - 1:
-        print(f"Subiendo lote de {len(vectors)} vectores (hasta fila {i})...")
+def registros(ruta=AQUI / 'papers_biochar.csv'):
+    """Un registro por paper. Los que no traen resumen se saltan: el titulo solo
+    no le da al modelo nada con que responder."""
+    with open(ruta, newline='', encoding='utf-8') as fh:
+        for fila in csv.DictReader(fh):
+            # Mas de 700 palabras no es un resumen: OpenAlex a veces trae ahi la
+            # bibliografia, el texto completo o un articulo de historia del arte.
+            if not fila['abstract'] or len(fila['abstract'].split()) > 700:
+                continue
+            registro = {
+                '_id': fila['openalex'].rsplit('/', 1)[-1],
+                # ponytail: e5 solo vectoriza los primeros 507 tokens; un resumen
+                # largo pierde el final en la busqueda (el texto se guarda entero).
+                # Partirlo en trozos si eso deja papers sin encontrar.
+                'chunk_text': f"{fila['titulo']}. {fila['abstract']}",
+                'anio': int(fila['anio']),
+                'citas': int(fila['citas'] or 0),
+                'es_cafe': fila['es_cafe'] == 'si',
+            }
+            # Pinecone rechaza nulos: los campos vacios no se mandan.
+            registro.update({k: fila[k] for k in TEXTO if fila[k]})
+            registro.update({k: fila[k].split('|') for k in LISTAS if fila[k]})
+            yield registro
+
+
+def subir(index, lote):
+    # El SDK ya reintenta los 429; si igual llega uno es el tope de tokens de
+    # embedding por minuto del plan gratis, que se libera al minuto siguiente.
+    for intento in range(5):
         try:
-            index.upsert(vectors)
-            total_uploaded += len(vectors)
-        except Exception as e:
-            print(f"[ERROR] Fallo al subir lote: {e}")
-            # Intentar subir cada vector individualmente
-            for v in vectors:
-                try:
-                    index.upsert([v])
-                    total_uploaded += 1
-                except Exception as ve:
-                    print(f"[ERROR] Vector no subido: {v[0]} | {ve}")
-        vectors = []
-print(f"Total de vectores subidos: {total_uploaded}")
+            return index.upsert_records(namespace=NAMESPACE, records=lote)
+        except RateLimitError:
+            if intento == 4:
+                raise
+            time.sleep(60)
 
-print("¡Listo! Todos los datos han sido subidos a Pinecone.")
 
-# 8. (Opcional) Verifica que los datos están en el índice
-print("Total de vectores en el índice:", index.describe_index_stats()["total_vector_count"])
+def main():
+    load_dotenv(AQUI / '.env')
+    clave = os.getenv('PINECONE_API_KEY')
+    assert clave, 'Falta PINECONE_API_KEY en rag_scripts/.env'
+
+    pc = Pinecone(api_key=clave)
+    if not pc.has_index(INDICE):
+        print(f"Creando el índice '{INDICE}'...")
+        pc.create_index_for_model(
+            name=INDICE,
+            cloud=os.getenv('PINECONE_CLOUD', 'aws'),
+            region=os.getenv('PINECONE_REGION', 'us-east-1'),
+            embed={'model': 'multilingual-e5-large', 'field_map': {'text': 'chunk_text'}},
+        )
+    index = pc.Index(INDICE)
+
+    todos = list(registros())
+    for i in range(0, len(todos), LOTE):
+        subir(index, todos[i:i + LOTE])
+        print(f'{min(i + LOTE, len(todos))}/{len(todos)} papers subidos')
+
+    # Una pregunta como la haria un caficultor: si vuelven papers en ingles de
+    # cafe y colorantes, la busqueda entre idiomas funciona. Recien subidos
+    # pueden tardar unos segundos en aparecer.
+    time.sleep(10)
+    respuesta = index.search(
+        namespace=NAMESPACE,
+        top_k=5,
+        inputs={'text': '¿Cómo hago carbón con cascarilla de café para quitar colorantes del agua?'},
+        fields=['titulo', 'anio', 'doi'],
+    )
+    print('Prueba de búsqueda:')
+    for hit in respuesta.result.hits:
+        print(f"  {hit.score:.3f}  {hit.fields.get('anio')}  {hit.fields.get('titulo')}")
+
+
+if __name__ == '__main__':
+    main()

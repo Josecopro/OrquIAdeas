@@ -241,6 +241,8 @@ Secrets de GitHub para el release de Android: `ANDROID_KEYSTORE_BASE64`,
 ## Fuera de alcance (a proposito)
 
 - **Autenticacion.** Nada de login, registro ni recuperacion de contrasena.
-- **RAG.** `rag_scripts/` y `adsorcion_carbono_db.csv` existen pero el backend
-  no los usa: responde solo con DeepSeek. Conectarlo es trabajo pendiente.
+- **RAG.** `rag_scripts/` sube `papers_biochar.csv` al indice `biochar` de
+  Pinecone, con embedding integrado multilingue, pero el backend no lo
+  consulta: responde solo con DeepSeek. Conectarlo es trabajo pendiente.
+  `adsorcion_carbono_db.csv` ya no se usa: sus filas no traen DOI.
 - Borrar o renombrar conversaciones desde el menu lateral.
