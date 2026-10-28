@@ -10,7 +10,7 @@ y guarda las conversaciones en Supabase. Sin login: la cuenta es el telefono.
 | | |
 |---|---|
 | Backend | https://orquiadeas.onrender.com |
-| Web | https://josecopro.github.io/OrquIAdeas/ |
+| Web | https://orquideas.cafe |
 | APK | [Releases](https://github.com/Josecopro/OrquIAdeas/releases) |
 
 ## Estructura

@@ -39,11 +39,11 @@ jobs:
 
       - name: Compila la web
         working-directory: frontend
-        # base-href lleva el nombre del repo porque Pages sirve el sitio en
-        # josecopro.github.io/OrquIAdeas/ y no en la raiz del dominio.
+        # base-href es la raiz porque el sitio se sirve en orquideas.cafe. Si
+        # se quita el dominio en Settings > Pages, vuelve a ser "/OrquIAdeas/".
         run: |
           flutter build web --release \
-            --base-href "/OrquIAdeas/" \
+            --base-href "/" \
             --dart-define=BACKEND_BASE_URL=https://orquiadeas.onrender.com
 
       - name: Configura Pages

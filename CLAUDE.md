@@ -175,7 +175,7 @@ agregas logica de parseo o de formato al backend, el assert va ahi.
 | Que | Donde | Cuando |
 |---|---|---|
 | Backend | Render, `https://orquiadeas.onrender.com` | **Cada push a `main`**, automatico |
-| Web | GitHub Pages, `https://josecopro.github.io/OrquIAdeas/` | Cada push a `main` que toque `frontend/` |
+| Web | GitHub Pages, `https://orquideas.cafe` | Cada push a `main` que toque `frontend/` |
 | APK | GitHub Releases | Al empujar un tag `v*` |
 | AAB | Artifact del workflow Release | Al empujar un tag `v*`; se sube a Play a mano |
 
