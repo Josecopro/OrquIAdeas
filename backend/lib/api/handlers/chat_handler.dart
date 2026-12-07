@@ -27,9 +27,7 @@ class ChatHandler {
           ChatRequest.fromJson(jsonDecode(body) as Map<String, dynamic>);
 
       if (payload.query.isEmpty) {
-        return jsonResponse(400, <String, dynamic>{
-          'error': 'The field query is required.',
-        });
+        return errorResponse(400, Mensajes.preguntaVacia);
       }
 
       final deviceId = payload.deviceId.isEmpty
@@ -108,10 +106,12 @@ class ChatHandler {
         if (title.isNotEmpty) 'title': title,
       });
     } on FormatException catch (error) {
-      return jsonResponse(400, <String, dynamic>{'error': error.message});
+      return errorResponse(400, Mensajes.solicitudInvalida, detalle: error);
     } catch (error) {
-      stderr.writeln('[chat] Error: $error');
-      return jsonResponse(500, <String, dynamic>{'error': error.toString()});
+      // Lo unico que puede tumbar /chat es el modelo: la base ya se aguanta
+      // arriba.
+      return errorResponse(503, Mensajes.asistenteNoDisponible,
+          detalle: '[chat] $error');
     }
   }
 

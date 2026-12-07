@@ -199,9 +199,16 @@ class _ChatPageState extends State<ChatPage> {
         return;
       }
       setState(() => _isOpening = false);
+      // "Revisa tu internet" solo si de verdad no hubo conexion: con la base
+      // caida el internet del usuario esta bien y el consejo lo confunde.
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No pude abrir ese chat. Revisa tu internet.'),
+        SnackBar(
+          content: Text(
+            error is ApiUnavailable
+                ? 'No pude abrir ese chat. Revisa tu internet.'
+                : 'Tus chats guardados no están disponibles en este momento. '
+                    'Puedes seguir preguntando.',
+          ),
         ),
       );
     }
@@ -290,11 +297,17 @@ class _ChatPageState extends State<ChatPage> {
         _messages.add(
           ChatMessage(
             author: Author.assistant,
-            text: error is ApiUnavailable
-                ? 'No pude conectarme. Revisa que tengas internet y vuelve a '
-                    'intentar: si el servidor estaba dormido, el siguiente '
-                    'mensaje sale más rápido.'
-                : 'Algo salió mal al responder. Intenta de nuevo en un momento.',
+            text: switch (error) {
+              ApiUnavailable() =>
+                'No pude conectarme. Revisa que tengas internet y vuelve a '
+                    'intentar: si el servicio se estaba encendiendo, el '
+                    'siguiente mensaje sale más rápido.',
+              ApiError(servicioCaido: true) =>
+                'El servicio no está funcionando en este momento. Intenta '
+                    'de nuevo en unos minutos.',
+              _ => 'Algo salió mal al responder. Intenta de nuevo en un '
+                  'momento.',
+            },
             timestamp: DateTime.now(),
           ),
         );
@@ -1009,8 +1022,8 @@ class _WakingUpBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       color: const Color(0xFFFDF2E0),
       child: const Text(
-        'El servidor estaba dormido y se está despertando. La primera '
-        'respuesta puede tardar hasta un minuto.',
+        'El servicio se está encendiendo. La primera respuesta puede '
+        'tardar hasta un minuto.',
         style:
             TextStyle(fontSize: 12.5, color: Color(0xFF5D3B1F), height: 1.35),
       ),

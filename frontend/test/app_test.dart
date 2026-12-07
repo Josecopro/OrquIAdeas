@@ -184,6 +184,37 @@ void main() {
     expect(repository.conversations('a' * 32), throwsA(isA<ApiUnavailable>()));
   });
 
+  test('con el servicio caido sale ApiError, distinto de "sin internet"',
+      () async {
+    // Es lo que separa "el servicio no esta funcionando" de "revisa tu
+    // internet", que con la base caida mandaria al usuario a revisar algo
+    // que esta bien.
+    final caido = _repository(
+      (_) => http.Response('{"error":"No disponible"}', 503),
+    );
+    await expectLater(
+      caido.conversations('a' * 32),
+      throwsA(isA<ApiError>().having((e) => e.servicioCaido, 'caido', true)),
+    );
+
+    // Una pagina de error de un proxy no es JSON: tambien es servicio caido.
+    final pagina = _repository(
+      (_) => http.Response('<html>Bad Gateway</html>', 200),
+    );
+    await expectLater(
+      pagina.conversations('a' * 32),
+      throwsA(isA<ApiError>().having((e) => e.servicioCaido, 'caido', true)),
+    );
+
+    final rechazada = _repository(
+      (_) => http.Response('{"error":"Escribe tu pregunta."}', 400),
+    );
+    await expectLater(
+      rechazada.conversations('a' * 32),
+      throwsA(isA<ApiError>().having((e) => e.servicioCaido, 'caido', false)),
+    );
+  });
+
   test('relativeTime dice cuando fue el ultimo mensaje', () {
     final now = DateTime(2026, 9, 20, 12);
     String ago(Duration d) => relativeTime(now.subtract(d), now: now);

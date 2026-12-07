@@ -14,6 +14,21 @@ class ApiUnavailable implements Exception {
   String toString() => 'ApiUnavailable: $detail';
 }
 
+/// El backend contesto, pero con un error. [servicioCaido] distingue "el
+/// servicio no funciona ahora" (5xx: el modelo o la base caidos) de una
+/// solicitud que el backend rechazo.
+class ApiError implements Exception {
+  ApiError(this.status, this.detail);
+
+  final int status;
+  final String detail;
+
+  bool get servicioCaido => status >= 500;
+
+  @override
+  String toString() => 'ApiError $status: $detail';
+}
+
 class ApiClient {
   ApiClient({required this.baseUrl, http.Client? httpClient})
       : _httpClient = httpClient ?? http.Client();
@@ -71,12 +86,19 @@ class ApiClient {
 
   Map<String, dynamic> _decode(http.Response response) {
     if (response.statusCode >= 400) {
-      throw Exception('HTTP ${response.statusCode}: ${response.body}');
+      throw ApiError(response.statusCode, response.body);
     }
 
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    // Un proxy o una pagina de error de Render no es JSON: para el usuario
+    // es lo mismo que un servicio caido.
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException catch (error) {
+      throw ApiError(502, 'respuesta que no es JSON: $error');
+    }
     if (decoded is! Map<String, dynamic>) {
-      throw Exception('Invalid response format');
+      throw ApiError(502, 'respuesta que no es un objeto JSON');
     }
 
     return decoded;

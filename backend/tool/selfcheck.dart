@@ -1,12 +1,27 @@
 // Chequeo minimo: dart run --enable-asserts tool/selfcheck.dart
 import 'package:orquiadeas_backend/api/handlers/chat_handler.dart';
+import 'package:orquiadeas_backend/api/json.dart';
 import 'package:orquiadeas_backend/data/supabase_repository.dart';
 
-void main() {
+Future<void> main() async {
   _deviceIds();
   _conversationIds();
   _titles();
+  await _errores();
   print('selfcheck OK');
+}
+
+/// El detalle tecnico va al log, nunca a la respuesta que ve el usuario.
+Future<void> _errores() async {
+  final respuesta = errorResponse(
+    503,
+    Mensajes.chatsNoDisponibles,
+    detalle: Exception("Failed host lookup: 'abc.supabase.co'"),
+  );
+  final cuerpo = await respuesta.readAsString();
+  assert(respuesta.statusCode == 503);
+  assert(cuerpo.contains('no están disponibles'));
+  assert(!cuerpo.contains('supabase') && !cuerpo.contains('Exception'));
 }
 
 void _deviceIds() {

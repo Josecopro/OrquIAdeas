@@ -43,13 +43,14 @@ String _deviceId(Request request) {
   return normalizeDeviceId(request.url.queryParameters['device_id'] ?? '');
 }
 
-/// Los endpoints de lectura fallan igual: id malo -> 400, lo demas -> 500.
+/// Los endpoints de lectura fallan igual: id malo -> 400, lo demas -> 503,
+/// porque casi siempre es Supabase caido.
 Future<Response> _guard(Future<Map<String, dynamic>> Function() body) async {
   try {
     return jsonResponse(200, await body());
   } on FormatException catch (error) {
-    return jsonResponse(400, <String, dynamic>{'error': error.message});
+    return errorResponse(400, Mensajes.solicitudInvalida, detalle: error);
   } catch (error) {
-    return jsonResponse(500, <String, dynamic>{'error': error.toString()});
+    return errorResponse(503, Mensajes.chatsNoDisponibles, detalle: error);
   }
 }
