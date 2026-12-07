@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -25,11 +27,13 @@ String textoParaVoz(String markdown) {
   );
 
   // Marcas que solo existen al principio de la linea.
-  texto = texto.replaceAll(RegExp(r'^[ \t]*([-*_])\1{2,}[ \t]*$', multiLine: true), ' ');
+  texto = texto.replaceAll(
+      RegExp(r'^[ \t]*([-*_])\1{2,}[ \t]*$', multiLine: true), ' ');
   texto = texto.replaceAll(RegExp(r'^[ \t]*#{1,6}[ \t]*', multiLine: true), '');
   texto = texto.replaceAll(RegExp(r'^[ \t]*>[ \t]?', multiLine: true), '');
   texto = texto.replaceAll(RegExp(r'^[ \t]*[-*+][ \t]+', multiLine: true), '');
-  texto = texto.replaceAll(RegExp(r'^[ \t]*\d+[.)][ \t]+', multiLine: true), '');
+  texto =
+      texto.replaceAll(RegExp(r'^[ \t]*\d+[.)][ \t]+', multiLine: true), '');
 
   // Enfasis. El guion bajo solo cuenta pegado a un borde de palabra, para no
   // partir nombres como device_id.
@@ -56,6 +60,10 @@ class VoiceService {
 
   bool _listo = false;
   bool _vozLista = false;
+
+  /// Solo en web: la lectura en curso, que se completa cuando el navegador
+  /// avisa que termino, fallo o se corto.
+  Completer<void>? _sonando;
   String? _idiomaDictado;
   VoidCallback? _alDejarDeEscuchar;
 
@@ -132,8 +140,7 @@ class VoiceService {
   /// esto vuelve.
   Future<void> leer(String markdown) async {
     if (!_vozLista) {
-      await _configurarVoz();
-      _vozLista = true;
+      _vozLista = await _configurarVoz();
     }
 
     final texto = textoParaVoz(markdown);
@@ -141,7 +148,31 @@ class VoiceService {
       return;
     }
     await _tts.stop();
-    await _tts.speak(texto);
+    if (!kIsWeb) {
+      await _tts.speak(texto);
+      return;
+    }
+
+    // flutter_tts en web tiene dos trampas que dejaban un juego colgado para
+    // siempre. stop() avisa el corte por evento, un momento despues, y un
+    // speak() que llega antes de ese aviso se ignora sin error. Y speak() no
+    // vuelve nunca si la lectura se corta o falla. Por eso se espera el aviso
+    // del corte, y la lectura vuelve con lo que pase primero: el fin, el
+    // error, o un tope por si el navegador no avisa nada.
+    await _sonando?.future
+        .timeout(const Duration(milliseconds: 500), onTimeout: () {});
+    final fin = _sonando = Completer<void>();
+    await Future.any(<Future<void>>[_tts.speak(texto), fin.future]).timeout(
+      Duration(milliseconds: 4000 + 120 * texto.length),
+      onTimeout: () {},
+    );
+  }
+
+  void _seAcabo() {
+    final sonando = _sonando;
+    if (sonando != null && !sonando.isCompleted) {
+      sonando.complete();
+    }
   }
 
   Future<void> callar() => _tts.stop();
@@ -166,12 +197,23 @@ class VoiceService {
     return null;
   }
 
-  Future<void> _configurarVoz() async {
+  /// Devuelve false si no encontro voz en espanol, para volver a buscarla en
+  /// la proxima lectura: Chrome carga sus voces despues de abrir la pagina, y
+  /// la primera lectura las encuentra vacias.
+  Future<bool> _configurarVoz() async {
+    var espanol = false;
     for (final idioma in _idiomas) {
       if (await _tts.isLanguageAvailable(idioma) == true) {
         await _tts.setLanguage(idioma);
+        espanol = true;
         break;
       }
+    }
+    if (kIsWeb) {
+      _tts
+        ..setCompletionHandler(_seAcabo)
+        ..setCancelHandler(_seAcabo)
+        ..setErrorHandler((Object? _) => _seAcabo());
     }
     // ponytail: velocidad normal de la plataforma. Si los caficultores dicen
     // que va rapido, este es el numero que se baja (0.5 = normal, 0..1).
@@ -179,5 +221,6 @@ class VoiceService {
     // Sin esto, speak() vuelve en cuanto empieza a sonar y la pantalla no
     // sabria nunca cuando se acabo la lectura.
     await _tts.awaitSpeakCompletion(true);
+    return espanol;
   }
 }

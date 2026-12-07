@@ -83,61 +83,65 @@ class BotonMaterial extends StatelessWidget {
   Widget build(BuildContext context) {
     final datos = materiales[pieza.capa]!;
     final letra = letraSobre(datos.color);
-    return Opacity(
-      opacity: apagado ? 0.3 : 1,
-      child: Material(
-        color: datos.color,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: brilla
-              ? const BorderSide(color: acento, width: 4)
-              : const BorderSide(color: Color(0x33000000)),
-        ),
-        elevation: brilla ? 6 : 0,
-        shadowColor: acento,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: apagado ? null : onTap,
-          child: SizedBox(
-            height: alto,
-            child: Stack(
-              children: <Widget>[
-                if (!pieza.lavada)
-                  const Positioned.fill(
-                    child: CustomPaint(painter: _Pintitas()),
-                  ),
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(datos.icono, color: letra, size: 20),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            etiqueta ?? datos.nombre,
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: letra,
-                              height: 1.1,
+    return Semantics(
+      button: true,
+      enabled: !apagado,
+      child: Opacity(
+        opacity: apagado ? 0.3 : 1,
+        child: Material(
+          color: datos.color,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: brilla
+                ? const BorderSide(color: acento, width: 4)
+                : const BorderSide(color: Color(0x33000000)),
+          ),
+          elevation: brilla ? 6 : 0,
+          shadowColor: acento,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: apagado ? null : onTap,
+            child: SizedBox(
+              height: alto,
+              child: Stack(
+                children: <Widget>[
+                  if (!pieza.lavada)
+                    const Positioned.fill(
+                      child: CustomPaint(painter: _Pintitas()),
+                    ),
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(datos.icono, color: letra, size: 20),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              etiqueta ?? datos.nombre,
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: letra,
+                                height: 1.1,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                if (visto)
-                  const Positioned(
-                    top: 4,
-                    right: 4,
-                    child: Icon(Icons.check_circle, color: verde, size: 20),
-                  ),
-              ],
+                  if (visto)
+                    const Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Icon(Icons.check_circle, color: verde, size: 20),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

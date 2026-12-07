@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/services/session.dart';
 import 'features/chat/presentation/chat_page.dart';
@@ -16,6 +17,9 @@ class OrquIAdeasApp extends StatelessWidget {
     return MaterialApp(
       title: 'OrquIAdeas',
       debugShowCheckedModeBanner: false,
+      locale: const Locale('es'),
+      supportedLocales: const <Locale>[Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF2B6F4C),

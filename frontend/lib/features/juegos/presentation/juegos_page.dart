@@ -272,6 +272,11 @@ Future<bool> mostrarResultado(
   final otraVez = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    // Llega en medio de juegos de tocar rapido: el toque que sigue caeria
+    // fuera de la hoja y la cerraria sin dejar ver el resultado ni el aviso
+    // de hervir el agua. Se cierra con sus botones, o con "atras".
+    isDismissible: false,
+    enableDrag: false,
     backgroundColor: crema,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),

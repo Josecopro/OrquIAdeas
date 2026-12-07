@@ -403,6 +403,7 @@ class _Progreso extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       label: 'Etapa ${etapa.index + 1} de ${Etapa.values.length}: '
           '${_nombres[etapa]}',
       child: ExcludeSemantics(
@@ -453,7 +454,11 @@ class Burbuja extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Contenedor propio: sin el, la region viva sube a toda la etapa, el
+    // lector repite la pantalla entera en cada frase y, en web, los botones
+    // de la etapa dejan de ser botones.
     return Semantics(
+      container: true,
       liveRegion: true,
       child: Container(
         width: grande ? double.infinity : null,

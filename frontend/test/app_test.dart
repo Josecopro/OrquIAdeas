@@ -23,6 +23,10 @@ import 'package:orquiadeas/features/onboarding/presentation/recorrido.dart'
 import 'package:orquiadeas/features/juegos/data/progreso_horno.dart';
 import 'package:orquiadeas/features/juegos/domain/filtro.dart';
 import 'package:orquiadeas/features/juegos/domain/reglas.dart';
+import 'package:orquiadeas/features/juegos/presentation/filtro/botella.dart'
+    show BotonMaterial;
+import 'package:orquiadeas/features/juegos/presentation/filtro/filtro_page.dart'
+    show Burbuja;
 import 'package:orquiadeas/features/juegos/presentation/juegos_page.dart';
 import 'package:orquiadeas/features/juegos/presentation/zona_de_toque.dart';
 
@@ -754,6 +758,30 @@ Necesitas *cascarilla* seca y un balde.
       await salir(tester);
     });
 
+    testWidgets('para el lector de pantalla, cada material sigue siendo boton',
+        (WidgetTester tester) async {
+      final semantica = tester.ensureSemantics();
+      await abrirFiltroEn(tester, Etapa.armar);
+      await tocar(tester, <String>['Tela']);
+
+      // La burbuja es la unica region viva: si la bandera sube a la etapa,
+      // el lector repite la pantalla entera y en web los botones se funden
+      // en un solo texto.
+      final burbuja = tester.getSemantics(find.byType(Burbuja));
+      expect(burbuja.flagsCollection.isLiveRegion, isTrue);
+      expect(burbuja.label, startsWith('Ahora arma el filtro'));
+      final piedras = tester.getSemantics(
+        find.ancestor(
+          of: find.text('Piedras'),
+          matching: find.byType(BotonMaterial),
+        ),
+      );
+      expect(piedras.flagsCollection.isButton, isTrue);
+      expect(piedras.label, 'Piedras');
+      semantica.dispose();
+      await salir(tester);
+    });
+
     testWidgets('armado al reves, Gotita dice donde fallo y por que',
         (WidgetTester tester) async {
       await abrirFiltroEn(tester, Etapa.armar);
@@ -922,6 +950,10 @@ Necesitas *cascarilla* seca y un balde.
       expect(find.textContaining('Desbloqueaste el día con viento'),
           findsOneWidget);
       await esperar(tester, 1);
+      // El nino sigue tocando: un toque fuera de la hoja no la cierra.
+      await tester.tapAt(const Offset(180, 40));
+      await esperar(tester, 1);
+      expect(find.text('¡Carbón listo!'), findsOneWidget);
       await tester.tap(find.text('Otros juegos'));
       await esperar(tester, 6);
       // De vuelta en el menu, la tarjeta ya cuenta el saco.

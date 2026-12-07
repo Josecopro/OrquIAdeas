@@ -9,6 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Los textos de Flutter en espanol: sin esto TalkBack dice "Back" y el menu
+  # de copiar del chat sale en ingles.
+  flutter_localizations:
+    sdk: flutter
   http: ^1.2.2
 
   flutter_markdown_plus: ^1.0.12
