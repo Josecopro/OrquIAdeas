@@ -25,6 +25,9 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # La misma que el equipo de desarrollo: stable 3.47 depreco
+          # package:flutter/material.dart y --fatal-infos tumba el CI.
+          flutter-version: 3.38.9
           cache: true
 
       - name: Dependencias
