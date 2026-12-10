@@ -9,12 +9,14 @@ import 'json.dart';
 Router buildRouter(ChatHandler chatHandler, SupabaseRepository db) {
   final router = Router();
 
-  router.get('/health', (Request request) {
-    // Un deploy sin claves arranca igual: esto dice si de verdad sirve.
+  router.get('/health', (Request request) async {
+    // Un deploy sin claves, o con Supabase pausado, arranca igual: esto dice si
+    // de verdad sirve. Siempre es 200: sin base el chat responde, y un error
+    // aqui haria que Render reinicie un servicio que esta sano.
     return jsonResponse(200, <String, dynamic>{
       'status': 'ok',
       'llm': env('DEEPSEEK_API_KEY').isNotEmpty,
-      'db': db.isConfigured,
+      'db': await db.responde(),
     });
   });
 

@@ -123,7 +123,7 @@ directo con Supabase, ahi irian las policies por `device_id`.
 
 | Metodo | Ruta | Que hace |
 |---|---|---|
-| `GET` | `/health` | `{"status","llm","db"}`. `llm` y `db` dicen si hay claves. |
+| `GET` | `/health` | `{"status","llm","db"}`. `llm` dice si hay clave; `db`, si Supabase contesta una consulta. Siempre es 200. |
 | `POST` | `/chat` | `{query, device_id?, conversation_id?}`. Sin `conversation_id` abre un chat nuevo y devuelve su `conversation_id` y `title`. |
 | `GET` | `/conversations?device_id=` | Los chats recientes. |
 | `GET` | `/conversations/<id>/messages?device_id=` | Los mensajes de un chat. |

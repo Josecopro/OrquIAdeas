@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -6,9 +7,16 @@ import '../env.dart';
 
 /// Acceso a Supabase por su API REST (PostgREST): sin driver de Postgres.
 class SupabaseRepository {
-  SupabaseRepository({http.Client? client}) : _client = client ?? http.Client();
+  SupabaseRepository({
+    http.Client? client,
+    this.limite = const Duration(seconds: 5),
+  }) : _client = client ?? http.Client();
 
   final http.Client _client;
+
+  /// Cuanto se espera cada llamada. El historial es un extra: una base colgada
+  /// no puede dejar esperando la respuesta del modelo.
+  final Duration limite;
 
   String get _url => env('SUPABASE_URL');
 
@@ -25,6 +33,23 @@ class SupabaseRepository {
         'apikey': _key,
         'Authorization': 'Bearer $_key',
       };
+
+  /// Si la base contesta de verdad. Tener claves no basta: con el proyecto
+  /// pausado siguen ahi. Espera menos que [limite] porque Render consulta
+  /// /health y da por caido al servicio que tarda 5 segundos.
+  Future<bool> responde() async {
+    if (!isConfigured) {
+      return false;
+    }
+    try {
+      await _send('GET', '/rest/v1/devices?select=device_id&limit=1')
+          .timeout(const Duration(seconds: 3));
+      return true;
+    } catch (error) {
+      stderr.writeln('[health] Supabase no responde: $error');
+      return false;
+    }
+  }
 
   /// Registra el dispositivo si es nuevo. El dispositivo es la cuenta.
   Future<void> upsertDevice(String deviceId) async {
@@ -137,8 +162,10 @@ class SupabaseRepository {
       request.body = jsonEncode(body);
     }
 
-    final response =
-        await http.Response.fromStream(await _client.send(request));
+    final response = await _client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(limite);
     if (response.statusCode >= 400) {
       throw Exception('Supabase error ${response.statusCode}: ${response.body}');
     }

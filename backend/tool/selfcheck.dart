@@ -1,4 +1,8 @@
 // Chequeo minimo: dart run --enable-asserts tool/selfcheck.dart
+import 'dart:async';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:orquiadeas_backend/api/handlers/chat_handler.dart';
 import 'package:orquiadeas_backend/api/json.dart';
 import 'package:orquiadeas_backend/data/supabase_repository.dart';
@@ -8,6 +12,7 @@ Future<void> main() async {
   _conversationIds();
   _titles();
   await _errores();
+  await _baseCaida();
   print('selfcheck OK');
 }
 
@@ -22,6 +27,35 @@ Future<void> _errores() async {
   assert(respuesta.statusCode == 503);
   assert(cuerpo.contains('no están disponibles'));
   assert(!cuerpo.contains('supabase') && !cuerpo.contains('Exception'));
+}
+
+/// Con claves puestas, aunque el entorno no las tenga.
+class _Base extends SupabaseRepository {
+  _Base(Future<http.Response> Function(http.Request) responder)
+      : super(
+          client: MockClient(responder),
+          limite: const Duration(milliseconds: 50),
+        );
+
+  @override
+  bool get isConfigured => true;
+}
+
+/// Tener claves no es tener base, y una base colgada no cuelga al backend.
+Future<void> _baseCaida() async {
+  assert(await _Base((_) async => http.Response('[]', 200)).responde());
+  assert(!await _Base((_) async => http.Response('pausado', 540)).responde());
+  assert(!await _Base((_) async => throw http.ClientException('sin DNS'))
+      .responde());
+
+  final colgada = _Base((_) => Completer<http.Response>().future);
+  assert(!await colgada.responde());
+  try {
+    await colgada.conversations('a1b2c3d4e5f60718');
+    throw StateError('no corto la espera');
+  } on TimeoutException {
+    // esperado
+  }
 }
 
 void _deviceIds() {

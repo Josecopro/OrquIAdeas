@@ -46,6 +46,13 @@ alter table public.devices enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
 
+-- Supabase ya no da permisos solo sobre las tablas nuevas de public: sin esto
+-- la API responde "permission denied" hasta con la clave del backend.
+-- Solo service_role: ni anon ni authenticated tienen por que entrar.
+grant select, insert, update, delete
+  on public.devices, public.conversations, public.messages to service_role;
+grant usage, select on sequence public.messages_id_seq to service_role;
+
 -- RLS activo y sin ninguna policy: nadie entra con la clave publica.
 -- El backend es el unico que lee y escribe, con SUPABASE_SERVICE_ROLE_KEY,
 -- que ignora RLS. Si algun dia la app hablara directo con Supabase, aqui
